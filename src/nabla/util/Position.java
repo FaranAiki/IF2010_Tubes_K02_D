@@ -51,6 +51,12 @@ public final class Position {
         return isSameTile((Position) o);
     }
 
+    /* wajib ada kalau equals di-override, biar aman dipakai di HashSet/HashMap */
+    @Override
+    public int hashCode() {
+        return 31 * row + col;
+    }
+
     @Override
     public String toString() {
         return "(" + row + ", " + col + ")";
