@@ -29,6 +29,18 @@ public final class Config {
     /** Durasi kebal setelah menerima damage, mencegah damage tiap tick (F03). */
     public static final double HIT_INVULNERABLE_TIME = 1.0;
 
+    /* kecepatan dasar player, speed 1.0 = 4 tile per detik (F01.2.1) */
+    public static double BASE_TILES_PER_SECOND = 4.0;
+
+    /* bomb (F02) */
+    public static double NORMAL_FUSE_TIME = 3.0;
+    public static double PUMPED_FUSE_TIME = 4.5;
+    public static double EXPLOSION_DURATION = 0.5;
+
+    /* bomb kick (B02), bomb yg ditendang jalan 8 tile per detik */
+    public static boolean BOMB_KICK_ENABLED = true;
+    public static double BOMB_KICK_SPEED = 8.0;
+
     public static final int SLEEPING_THREAD = 67;
     public static final int FAST_SLEEPING_THREAD = 1;
 
