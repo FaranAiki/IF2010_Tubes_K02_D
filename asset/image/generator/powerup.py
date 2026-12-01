@@ -1,3 +1,4 @@
+# Dibuat oleh Gemini NEON
 import os
 from PIL import Image, ImageDraw
 
