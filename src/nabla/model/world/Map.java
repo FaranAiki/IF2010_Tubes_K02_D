@@ -4,10 +4,13 @@ import nabla.exception.InvalidMapException;
 import nabla.model.block.Block;
 import nabla.model.block.BlockFactory;
 import nabla.type.BlockType;
+import nabla.type.PowerUpType;
 import nabla.type.TileType;
 import nabla.util.Position;
 import nabla.util.Size;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
@@ -36,6 +39,13 @@ public class Map {
     private Position bossSpawn;
     private Position exit;
 
+    /*
+     * Power-Up awal dari layout (F07.2): posisi -> jenis.
+     * Ditulis lengkap java.util.Map karena nama Map bentrok dengan kelas ini.
+     * LinkedHashMap agar urutan sesuai urutan baca layout dan lookup per posisi O(1).
+     */
+    private final java.util.Map<Position, PowerUpType> initialPowerUps = new LinkedHashMap<>();
+
     public Map(int width, int height) {
         this.size = new Size(width, height);
         this.tiles = new TileType[height][width];
@@ -51,6 +61,12 @@ public class Map {
      * Design Pattern Factory Method
      * Digunakan untuk mengubah suatu String menjadi objek Map
      * TODO: make sure ini digunakan untuk mengubah config
+     * <p>
+     * Simbol Power-Up ('+', 'f', 's', 'r', 'h') menjadi tile {@link TileType#WALKABLE}
+     * dan posisinya disimpan di {@link #getInitialPowerUps()}.
+     *
+     * @throws InvalidMapException jika panjang baris tidak sama atau ada simbol yang
+     *         tidak dikenal (pesan berisi nomor baris, kolom, dan simbolnya, mulai dari 1)
      */
     public static Map fromLayout(String name, String layout) {
         /* Konversi jadi array 1D dengan tiap entri string */
@@ -74,7 +90,20 @@ public class Map {
             for (int col = 0; col < width; col++) {
                 char c = line.charAt(col);
                 Position pos = new Position(row, col);
+
+                /* Power-Up dicek dulu: tile-nya bisa dilalui, jenisnya disimpan terpisah */
+                PowerUpType powerUp = PowerUpType.charToPowerUp(c);
+                if (powerUp != null) {
+                    map.tiles[row][col] = TileType.WALKABLE;
+                    map.initialPowerUps.put(pos, powerUp);
+                    continue;
+                }
+
                 TileType tile = TileType.charToTile(c);
+                if (tile == null) {
+                    throw new InvalidMapException(name + ": simbol tidak dikenal '" + c
+                            + "' di baris " + (row + 1) + ", kolom " + (col + 1));
+                }
                 map.tiles[row][col] = tile;
                 separate(c, pos, map, tile);
             }
@@ -152,4 +181,20 @@ public class Map {
 
     public Position getBossSpawn() { return bossSpawn; }
     public Position getExit() { return exit; }
+
+    /**
+     * Power-Up awal yang tertulis di layout, urut sesuai pembacaan layout.
+     *
+     * @return view read-only, posisi -> jenis Power-Up
+     */
+    public java.util.Map<Position, PowerUpType> getInitialPowerUps() {
+        return Collections.unmodifiableMap(initialPowerUps);
+    }
+
+    /**
+     * @return jenis Power-Up awal di posisi tersebut, atau {@code null} jika tidak ada
+     */
+    public PowerUpType getInitialPowerUpAt(Position pos) {
+        return initialPowerUps.get(pos);
+    }
 }

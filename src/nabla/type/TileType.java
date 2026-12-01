@@ -54,12 +54,20 @@ public enum TileType {
         return String.valueOf(symbol);
     }
 
+    /**
+     * Ubah simbol layout menjadi jenis tile.
+     * Simbol Power-Up tidak ditangani di sini, lihat {@link PowerUpType#charToPowerUp(char)}.
+     *
+     * @param c simbol pada layout
+     * @return jenis tile, atau {@code null} jika simbol tidak dikenal
+     *         (pemanggil yang memutuskan cara menangani, misalnya melempar exception)
+     */
     public static TileType charToTile(char c) {
         for (TileType type : values()) {
             if (type.symbol == c) {
                 return type;
             }
         }
-        return WALKABLE;
+        return null;
     }
 }
