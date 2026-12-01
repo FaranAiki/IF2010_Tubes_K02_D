@@ -1,6 +1,7 @@
 package nabla.model.bomb;
 
 import nabla.model.Player;
+import nabla.singleton.Config;
 import nabla.type.BombType;
 import nabla.util.Position;
 
@@ -11,13 +12,13 @@ import nabla.util.Position;
  * Dapat menghancurkan Reinforced Block. Memberikan 2 damage kepada boss yang rentan.
  */
 public class PumpedBomb extends Bomb {
-    public static final double FUSE_TIME = 4.5;
+    public static final double FUSE_TIME = Config.PUMPED_FUSE_TIME;
     public static final int RANGE_BONUS = 2;
     public static final int MAX_RANGE = 7;
     public static final int BOSS_VULNERABLE_DMG = 2;
 
     public PumpedBomb(Player owner, Position position, int blastRange) {
-        super(BombType.PUMPED, owner, position, FUSE_TIME, Math.min(blastRange + RANGE_BONUS, MAX_RANGE));
+        super(BombType.PUMPED, owner, position, FUSE_TIME, Math.min(blastRange + RANGE_BONUS, MAX_RANGE), BOSS_VULNERABLE_DMG);
     }
 
     @Override

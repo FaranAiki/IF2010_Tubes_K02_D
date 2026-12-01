@@ -3,8 +3,6 @@ package nabla.model;
 import nabla.model.component.BombInventory;
 import nabla.model.component.HealthStats;
 import nabla.model.collision.CollisionChecker;
-import nabla.model.collision.ICollidable;
-import nabla.model.bomb.Explosion;
 import nabla.model.enemy.BossEnemy;
 import nabla.model.enemy.NormalEnemy;
 import nabla.type.BombType;
@@ -16,24 +14,34 @@ import nabla.singleton.Config;
 import java.util.List;
 
 /**
- * Player (Deeper) entitas yang dikendalikan pemain.
+ * Player (Deeper) entitas yang dikendalikan pemain (F01).
  * <p>
- * Menggunakan Composition: memiliki HealthStats, BombInventory, dan IMovementStrategy.
- * Pergerakan diatur oleh Strategy Pattern (Normal/IceSlide/WaterSlow) tanpa ubah move().
+ * Menggunakan Composition: memiliki HealthStats dan BombInventory.
+ * Respawn (cari tile kosong) diurus Game karena butuh tau isi map,
+ * Player cuma kasih tanda {@link #isNeedRespawn()}.
  */
 public class Player extends Entity implements ICanUseBomb {
-    private Direction direction = null;
+    private Direction direction = Direction.DOWN;
     private int blastRange = Config.DEFAULT_BLAST_RANGE;
     private double speed = Config.DEFAULT_SPEED;
     private boolean invulnerable = false;
     private double invulnerableTime = 0;
     private boolean remoteUnlocked = false;
+    private boolean canKick = Config.BOMB_KICK_ENABLED;
+
+    /* jeda antar langkah biar geraknya ikut speed (F01.2.1) */
+    private double moveCooldown = 0;
+
+    /* titik spawn disimpan buat respawn (F01.2.4) */
+    private final Position spawnPoint;
+    private boolean needRespawn = false;
 
     private final HealthStats health;
     private final BombInventory bombInventory;
 
     public Player(Position position) {
-        super(position);
+        super(new Position(position.getRow(), position.getCol()));
+        this.spawnPoint = new Position(position.getRow(), position.getCol());
         this.health = new HealthStats(Config.DEFAULT_LIVES, Config.MAX_LIVES);
         this.bombInventory = new BombInventory(Config.DEFAULT_BOMB_CAPACITY, BombType.NORMAL);
     }
@@ -41,19 +49,32 @@ public class Player extends Entity implements ICanUseBomb {
     /**
      * Gerak player ke arah tertentu.
      * <p>
-     * Alur: Controller -> Player -> CollisionChecker -> balik ke Player.
+     * Alur: Controller -> Game -> Player -> CollisionChecker -> balik ke Player.
      * Player nanya checker apakah bisa bergerak, jika bisa update posisi.
+     *
+     * @return true kalau posisi berubah
      */
     public boolean move(Direction dir, CollisionChecker checker) {
+        if (dir == null || checker == null || !isActive()) return false;
+        if (!canMoveNow()) return false;
+
         this.direction = dir;
         if (checker.canMove(position, dir, this)) {
             position = dir.deltaPosition().add(position);
-            if (checker != null) {
-                checker.resolveCollisions(this, position);
-            }
+            moveCooldown = getStepTime();
+            checker.resolveCollisions(this, position);
             return true;
         }
         return false;
+    }
+
+    /* waktu yang dibutuhkan buat 1 langkah, makin cepat makin kecil */
+    public double getStepTime() {
+        return 1.0 / (Config.BASE_TILES_PER_SECOND * speed);
+    }
+
+    public boolean canMoveNow() {
+        return moveCooldown <= 0;
     }
 
     public boolean placeBomb() {
@@ -64,11 +85,61 @@ public class Player extends Entity implements ICanUseBomb {
         bombInventory.release();
     }
 
+    /**
+     * Pilih jenis bomb untuk pemasangan berikutnya (F02.3).
+     * Remote cuma bisa kalau udah punya Remote Detonator.
+     */
+    public boolean selectBombType(BombType type) {
+        if (type == null) return false;
+        if (type == BombType.REMOTE && !remoteUnlocked) {
+            return false;
+        }
+        bombInventory.setSelectedType(type);
+        return true;
+    }
+
+    /* ganti2 NORMAL -> PUMPED -> REMOTE (kalau ada) -> NORMAL */
+    public BombType cycleBombType() {
+        BombType now = getSelectedBombType();
+        BombType next;
+        if (now == BombType.NORMAL) {
+            next = BombType.PUMPED;
+        } else if (now == BombType.PUMPED && remoteUnlocked) {
+            next = BombType.REMOTE;
+        } else {
+            next = BombType.NORMAL;
+        }
+        bombInventory.setSelectedType(next);
+        return next;
+    }
+
+    /**
+     * Kurangi 1 nyawa (F01.2.2).
+     *
+     * @return true kalau damage beneran masuk (tidak sedang invulnerable)
+     */
     public boolean takeDamage() {
-        if (invulnerable) return false;
-        invulnerable = true;
-        invulnerableTime = Config.HIT_INVULNERABLE_TIME;
-        return health.takeDamage(1);
+        if (invulnerable || isDead()) return false;
+        health.takeDamage(1);
+        if (!isDead()) {
+            /* masih hidup -> nanti dipindah ke spawn sama Game */
+            needRespawn = true;
+            /* sementara kebal dulu biar ga kena 2x di tick yg sama */
+            invulnerable = true;
+            invulnerableTime = Config.RESPAWN_INVULNERABLE_TIME;
+        }
+        return true;
+    }
+
+    /**
+     * Dipanggil Game setelah nemu tile buat respawn.
+     */
+    public void respawnAt(Position pos) {
+        this.position = new Position(pos.getRow(), pos.getCol());
+        this.needRespawn = false;
+        this.invulnerable = true;
+        this.invulnerableTime = Config.RESPAWN_INVULNERABLE_TIME;
+        this.moveCooldown = 0;
     }
 
     public boolean isDead() {
@@ -103,11 +174,17 @@ public class Player extends Entity implements ICanUseBomb {
         invulnerable = false;
         invulnerableTime = 0;
         remoteUnlocked = false;
-        direction = Direction.UP;
+        canKick = Config.BOMB_KICK_ENABLED;
+        direction = Direction.DOWN;
+        moveCooldown = 0;
+        needRespawn = false;
+        position = new Position(spawnPoint.getRow(), spawnPoint.getCol());
+        active = true;
     }
 
     public Direction getDirection() { return direction; }
     public HealthStats getHealth() { return health; }
+    public int getLives() { return health.getLives(); }
     public BombInventory getBombInventory() { return bombInventory; }
     public int getBombCapacity() { return bombInventory.getCapacity(); }
     public int getActiveBombs() { return bombInventory.getActive(); }
@@ -115,27 +192,33 @@ public class Player extends Entity implements ICanUseBomb {
     public double getSpeed() { return speed; }
     public boolean isInvulnerable() { return invulnerable; }
     public boolean isRemoteUnlocked() { return remoteUnlocked; }
+    public boolean canKick() { return canKick; }
+    public void setCanKick(boolean v) { this.canKick = v; }
+    public Position getSpawnPoint() { return spawnPoint; }
+    public boolean isNeedRespawn() { return needRespawn; }
     public BombType getSelectedBombType() { return bombInventory.getSelectedType(); }
-    public void setSelectedBombType(BombType type) { bombInventory.setSelectedType(type); }
+    /* pake selectBombType() aja biar aturan remote kecek */
+    public void setSelectedBombType(BombType type) { selectBombType(type); }
     public void setInvulnerable(boolean v) { this.invulnerable = v; }
 
     @Override
     public void onCollide(Entity other) {
         /* Single Dispatch: TODO pertimbangkan apakah ini lebih baik or no */
+        /* Explosion ga di sini lagi, udah diurus GameLoop pakai tile ledakan */
         if (other instanceof NormalEnemy || other instanceof BossEnemy) {
-            if (!invulnerable) {
-                takeDamage();
-            }
-        } else if (other instanceof Explosion explosion) {
             takeDamage();
         }
     }
 
     @Override
     public void update(double deltaTime) {
+        if (moveCooldown > 0) {
+            moveCooldown -= deltaTime;
+        }
         if (invulnerableTime > 0) {
             invulnerableTime -= deltaTime;
             if (invulnerableTime <= 0) {
+                invulnerableTime = 0;
                 invulnerable = false;
             }
         }
@@ -143,6 +226,7 @@ public class Player extends Entity implements ICanUseBomb {
 
     @Override
     public void applyExplosion(int damage, List<Position> affectedTiles) {
+        /* player cuma kehilangan 1 nyawa berapapun damage bomb-nya */
         if (invulnerable || affectedTiles == null) return;
         for (Position tile : affectedTiles) {
             if (position.isSameTile(tile)) {

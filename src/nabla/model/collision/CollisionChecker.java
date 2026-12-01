@@ -35,14 +35,24 @@ public class CollisionChecker {
 
     public boolean canMove(Position current, Direction direction, Entity mover) {
         Position target = direction.deltaPosition().add(current);
+        return isWalkable(target, mover);
+    }
 
-        if (target.getRow() < 0 || target.getRow() >= map.getHeight()
-                || target.getCol() < 0 || target.getCol() >= map.getWidth()) {
+    /**
+     * Cek tile bisa diinjak atau ngga (F01.2.1).
+     * Penghalang: batas map, Gate tertutup, dan entity yang blocksMovement
+     * (block, bomb aktif, enemy, boss).
+     */
+    public boolean isWalkable(Position target, Entity mover) {
+        if (!isInside(target)) {
+            return false;
+        }
+        if (getTileAt(target) == TileType.GATE_CLOSED) {
             return false;
         }
 
         for (Entity entity: collidablesSupplier.get()) {
-            if (entity == mover) continue;
+            if (entity == null || entity == mover) continue;
             if (entity.isActive() && entity.blocksMovement() && entity.getPosition() != null
                     && entity.getPosition().isSameTile(target)) {
                 return false;
@@ -50,6 +60,11 @@ public class CollisionChecker {
         }
 
         return true;
+    }
+
+    public boolean isInside(Position pos) {
+        return pos != null && pos.getRow() >= 0 && pos.getRow() < map.getHeight()
+                && pos.getCol() >= 0 && pos.getCol() < map.getWidth();
     }
 
     public List<Entity> getCollisionsAt(Position pos, Entity mover) {
@@ -75,8 +90,7 @@ public class CollisionChecker {
     }
 
     public TileType getTileAt(Position pos) {
-        if (pos.getRow() < 0 || pos.getRow() >= map.getHeight()
-                || pos.getCol() < 0 || pos.getCol() >= map.getWidth()) {
+        if (!isInside(pos)) {
             return null;
         }
         return map.getTiles()[pos.getRow()][pos.getCol()];

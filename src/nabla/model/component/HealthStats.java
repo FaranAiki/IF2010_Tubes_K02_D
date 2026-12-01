@@ -8,10 +8,12 @@ package nabla.model.component;
  */
 public class HealthStats {
     private final int maxLives;
+    private final int initialLives;
     private int lives;
 
     public HealthStats(int initialLives, int maxLives) {
         this.maxLives = maxLives;
+        this.initialLives = initialLives;
         this.lives = initialLives;
     }
 
@@ -26,7 +28,8 @@ public class HealthStats {
 
     public boolean isDead() { return lives <= 0; }
 
-    public void reset() { lives = maxLives; }
+    /* dulu reset ke maxLives, harusnya balik ke nyawa awal (F00.4) */
+    public void reset() { lives = initialLives; }
 
     public int getLives() { return lives; }
     public int getMaxLives() { return maxLives; }
