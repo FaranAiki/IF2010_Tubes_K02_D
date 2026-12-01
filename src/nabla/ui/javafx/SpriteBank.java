@@ -14,7 +14,8 @@ import java.util.stream.Stream;
 /**
  * Cache sprite dari folder asset/image.
  * <p>
- * Satu animasi = satu folder berisi file *_0.png, *_1.png, ... (preview/sheet diabaikan).
+ * Satu animasi = satu folder berisi file *_0.png, *_1.png, ... (preview/sheet diabaikan karena itu
+ * hanya untuk visualisasi saja).
  * Gambar dimuat sekali lalu disimpan, jadi aman dipanggil tiap frame.
  */
 public final class SpriteBank {
