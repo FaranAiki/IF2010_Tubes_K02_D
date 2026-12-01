@@ -100,7 +100,10 @@ public class JavaFXRenderer implements IRenderer {
 
             stage.setScene(scene);
             stage.setTitle("Nangor Blast");
+            stage.setResizable(false);
             stage.setOnCloseRequest(e -> exitApp());
+            stage.sizeToScene();
+            stage.centerOnScreen();
             stage.show();
 
             timer = new AnimationTimer() {
