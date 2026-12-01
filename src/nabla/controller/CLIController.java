@@ -38,5 +38,7 @@ public class CLIController extends AbstractController {
     }
 
     private void cycleBombType() {
+        /* F02.3.2 tinggal panggil game, tampilannya nanti di renderer */
+        game.cycleBombType();
     }
 }
