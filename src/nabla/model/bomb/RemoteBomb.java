@@ -15,7 +15,7 @@ public class RemoteBomb extends Bomb {
     public static final int BOSS_VULNERABLE_DMG = 1;
 
     public RemoteBomb(Player owner, Position position, int blastRange) {
-        super(BombType.REMOTE, owner, position, Double.MAX_VALUE, blastRange);
+        super(BombType.REMOTE, owner, position, Double.MAX_VALUE, blastRange, BOSS_VULNERABLE_DMG);
     }
 
     @Override
