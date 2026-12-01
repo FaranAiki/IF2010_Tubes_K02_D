@@ -3,6 +3,7 @@ package nabla;
 import nabla.game.GameLoop;
 import nabla.game.Game;
 import nabla.controller.IController;
+import nabla.ui.IMixer;
 import nabla.ui.IRenderer;
 import nabla.ui.UIFactory;
 import nabla.ui.UIModeFactory;
@@ -33,14 +34,18 @@ public class Main {
         IRenderer renderer = factory.createRenderer(game);
         /* Controller */
         IController controller = factory.createController(game);
+        /* Audio */
+        IMixer mixer = factory.createMixer(game);
 
         /* GameLoop, Renderer, Controller masing-masing punya thread sendiri. */
         gameLoop.start();
         renderer.start();
         controller.start();
+        mixer.start();
 
         /* Tunggu controller selesai (blocking main thread). */
         while (controller.isRunning()) {
+            mixer.sync(game.getGameState(), game);
             try {
                 Thread.sleep(Config.SLEEPING_THREAD);
             } catch (InterruptedException e) {
@@ -50,6 +55,7 @@ public class Main {
         }
 
         /* Shutdown semuanya. */
+        mixer.stop();
         renderer.stop();
         gameLoop.stop();
     }

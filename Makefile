@@ -11,7 +11,7 @@ all: build
 # Hanya untuk check build saja
 build:
 	@mkdir -p $(BIN_DIR)
-	/usr/lib/jvm/java-27-openjdk/bin/javac -d $(BIN_DIR) --module-path /usr/share/java/java-openjfx --add-modules javafx.controls,javafx.graphics,javafx.base $(SOURCES)
+	/usr/lib/jvm/java-27-openjdk/bin/javac -d $(BIN_DIR) --module-path /usr/share/java/java-openjfx --add-modules javafx.controls,javafx.graphics,javafx.base,javafx.media $(SOURCES)
 
 # Default: jalankan dengan UI JavaFX
 run: run-javafx
@@ -22,10 +22,8 @@ run-cli: build
 run-swing: build
 	java -cp $(BIN_DIR) nabla.Main swing
 
-# TODO: ini kalau di arch, kalau di Windows atau yg lain coba
-# ubah sendiri
 run-javafx: build
-	/usr/lib/jvm/java-27-openjdk/bin/java --module-path /usr/share/java/java-openjfx --add-modules javafx.controls,javafx.graphics,javafx.base -Djava.library.path=/usr/lib/java-openjfx --enable-native-access=javafx.graphics -cp $(BIN_DIR) nabla.Main javafx
+	/usr/lib/jvm/java-27-openjdk/bin/java --module-path /usr/share/java/java-openjfx --add-modules javafx.controls,javafx.graphics,javafx.base,javafx.media -Djava.library.path=/usr/lib/java-openjfx --enable-native-access=javafx.graphics,javafx.media -cp $(BIN_DIR) nabla.Main javafx
 
 # TODO
 test: build

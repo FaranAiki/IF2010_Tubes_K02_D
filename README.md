@@ -30,6 +30,7 @@ Lebih baik anotasi sedini mungkin karena kalau sudah kelar, bisa jadi malas buat
 dan malah bisa kelupaan sedang menulis apa.
 
 ## Hierarki
+- `asset/` - kumpulan gambar dan audio yang dipakai untuk proyek ini dengan generator/ sebagai kode yang menghasilkan aset tersebut
 - `config/` - konfigurasi
 - `doc/` - dokumentasi dan milestone
 - `src/nabla/` - kode sumber (root package `nabla`)
