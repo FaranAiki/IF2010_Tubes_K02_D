@@ -367,12 +367,13 @@ final class GameView {
             if (Math.abs(p.getRow() - cur[0]) + Math.abs(p.getCol() - cur[1]) > 1.5) {
                 tw.snap(p.getRow(), p.getCol(), t);
             } else {
+                double dist = Math.sqrt(Math.pow(p.getRow() - cur[0], 2) + Math.pow(p.getCol() - cur[1], 2));
                 tw.fromR = cur[0];
                 tw.fromC = cur[1];
                 tw.toR = p.getRow();
                 tw.toC = p.getCol();
                 tw.start = t;
-                tw.dur = Math.max(0.05, dur);
+                tw.dur = Math.max(0.05, dur * Math.max(0.35, dist));
             }
         }
         return tw.at(t);

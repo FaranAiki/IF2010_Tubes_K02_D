@@ -1,11 +1,13 @@
 package nabla.ui.javafx;
 
 import javafx.application.Platform;
+import javafx.scene.media.AudioClip;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaPlayer;
 import nabla.game.Game;
 import nabla.type.GameState;
 import nabla.ui.IMixer;
+import nabla.ui.SoundEvent;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,14 +15,17 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Mixer JavaFX menggunakan MediaPlayer.
+ * Mixer JavaFX menggunakan MediaPlayer untuk BGM dan AudioClip untuk SFX.
  * <p>
  * Mapping BGM: MENU/HOW_TO_PLAY/MAP_MAKER/PAUSED/WIN/LOSE -> menu,
  * PLAYING tanpa boss aktif -> first, PLAYING dengan boss aktif -> second.
- * Third disiapkan untuk dipakai nanti (buat ngelawan second phase boss kalo ga salah).
+ * Third disiapkan untuk dipakai nanti.
  */
 public class JavaFXMixer implements IMixer {
     private static final Path MUSIC_DIR = Path.of("asset", "sound", "music");
+    private static final Path SFX_DIR = Path.of("asset", "sound", "effect");
+    private static final double BGM_VOLUME = 0.85;
+    private static final double SFX_VOLUME = 1.0;
 
     private enum Track {
         MENU("menu.mp3"),
@@ -32,7 +37,25 @@ public class JavaFXMixer implements IMixer {
         Track(String file) { this.file = file; }
     }
 
+    private static final Map<SoundEvent, String> SFX_FILES = Map.ofEntries(
+            Map.entry(SoundEvent.BOMB_PLACE, "bomb_place.wav"),
+            Map.entry(SoundEvent.EXPLOSION_NORMAL, "explosion_normal.wav"),
+            Map.entry(SoundEvent.EXPLOSION_PUMPED, "explosion_pumped.wav"),
+            Map.entry(SoundEvent.BLOCK_BREAK, "block_break.wav"),
+            Map.entry(SoundEvent.ENEMY_HIT, "enemy_hit.wav"),
+            Map.entry(SoundEvent.PLAYER_HIT, "player_hit.wav"),
+            Map.entry(SoundEvent.POWERUP_PICKUP, "powerup_pickup.wav"),
+            Map.entry(SoundEvent.BOMB_KICK, "bomb_kick.wav"),
+            Map.entry(SoundEvent.REMOTE_DETONATE, "remote_detonate.wav"),
+            Map.entry(SoundEvent.MENU_SELECT, "menu_select.wav"),
+            Map.entry(SoundEvent.GAME_OVER, "game_over.wav"),
+            Map.entry(SoundEvent.WIN, "win_jingle.wav"),
+            Map.entry(SoundEvent.BOSS_WARNING, "boss_warning.wav"),
+            Map.entry(SoundEvent.SWITCH_GATE, "switch_gate.wav")
+    );
+
     private final Map<Track, MediaPlayer> players = new EnumMap<>(Track.class);
+    private final Map<SoundEvent, AudioClip> sfx = new EnumMap<>(SoundEvent.class);
     private volatile boolean running = false;
     private volatile Track currentTrack = null;
 
@@ -51,10 +74,21 @@ public class JavaFXMixer implements IMixer {
                 Media media = new Media(path.toUri().toString());
                 MediaPlayer player = new MediaPlayer(media);
                 player.setCycleCount(MediaPlayer.INDEFINITE);
-                player.setVolume(0.45);
+                player.setVolume(BGM_VOLUME);
                 players.put(track, player);
             } catch (Exception e) {
                 System.err.println("Gagal load musik " + path + ": " + e.getMessage());
+            }
+        }
+        for (Map.Entry<SoundEvent, String> entry : SFX_FILES.entrySet()) {
+            Path path = SFX_DIR.resolve(entry.getValue());
+            if (!Files.exists(path)) continue;
+            try {
+                AudioClip clip = new AudioClip(path.toUri().toString());
+                clip.setVolume(SFX_VOLUME);
+                sfx.put(entry.getKey(), clip);
+            } catch (Exception e) {
+                System.err.println("Gagal load SFX " + path + ": " + e.getMessage());
             }
         }
         Track desired = currentTrack;
@@ -75,6 +109,7 @@ public class JavaFXMixer implements IMixer {
                 }
             }
             players.clear();
+            sfx.clear();
             currentTrack = null;
         });
     }
@@ -91,6 +126,20 @@ public class JavaFXMixer implements IMixer {
         if (desired == currentTrack) return;
         currentTrack = desired;
         Platform.runLater(() -> play(desired));
+    }
+
+    @Override
+    public void play(SoundEvent event) {
+        if (!running || event == null) return;
+        Platform.runLater(() -> {
+            AudioClip clip = sfx.get(event);
+            if (clip != null) {
+                try {
+                    clip.play();
+                } catch (Exception ignored) {
+                }
+            }
+        });
     }
 
     private Track desiredTrack(GameState state, Game game) {
@@ -125,6 +174,7 @@ public class JavaFXMixer implements IMixer {
         }
         if (desiredPlayer == null) return;
         try {
+            desiredPlayer.setVolume(BGM_VOLUME);
             if (desiredPlayer.getStatus() != MediaPlayer.Status.PLAYING) {
                 desiredPlayer.play();
             }

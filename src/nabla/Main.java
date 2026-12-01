@@ -36,6 +36,7 @@ public class Main {
         IController controller = factory.createController(game);
         /* Audio */
         IMixer mixer = factory.createMixer(game);
+        game.setEventListener(mixer::play);
 
         /* GameLoop, Renderer, Controller masing-masing punya thread sendiri. */
         gameLoop.start();

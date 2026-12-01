@@ -7,7 +7,7 @@ import nabla.type.GameState;
  * Interface untuk audio mixer/BGM game.
  * <p>
  * Seperti IRenderer/IController, IMixer punya lifecycle sendiri.
- * Implementasi memilih musik berdasarkan state game.
+ * Implementasi memilih musik berdasarkan state game dan memainkan SFX event.
  */
 public interface IMixer {
     void start();
@@ -21,4 +21,7 @@ public interface IMixer {
      * Implementasi harus idempotent dan murah dipanggil berkala.
      */
     void sync(GameState state, Game game);
+
+    default void play(SoundEvent event) {
+    }
 }

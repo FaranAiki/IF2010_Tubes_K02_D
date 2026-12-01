@@ -32,6 +32,8 @@ public class Player extends Entity implements ICanUseBomb {
     /* jeda antar langkah biar geraknya ikut speed (F01.2.1) */
     private double moveCooldown = 0;
     private Position targetPosition = null; /* tile tujuan saat sedang bergerak */
+    private Direction queuedDirection = null; /* input belok yang dibuffer saat mid-move */
+    private boolean queuedBomb = false; /* bomb yang ditunda sampai commit tile */
 
     /* ice sliding (F07.2) */
     private boolean isSlidingOnIce = false;
@@ -61,35 +63,36 @@ public class Player extends Entity implements ICanUseBomb {
      * Alur: Controller -> Game -> Player -> CollisionChecker -> balik ke Player.
      * Player nanya checker apakah bisa bergerak, jika bisa update posisi.
      * <p>
-     * Selama moveCooldown > 0, player bisa ganti arah ke MANA SAJA (smooth).
-     * Target diganti ke tile baru, cooldown direset.
-     * Posisi logis hanya berubah saat cooldown selesai tanpa input baru.
-     *
-     * @return true kalau posisi logis berubah (sudah sampai tile baru)
+     * Saat sedang bergerak (cooldown > 0), arah sama diteruskan, arah lawan
+     * membalik animasi, dan arah tegak lurus boleh "corner" dengan commit
+     * early ke tile target saat sudah cukup dekat - ini menghindari stutter
+     * tanpa teleport visual (GameView meretarget tween dari posisi interpolasi).
      */
     public boolean move(Direction dir, CollisionChecker checker) {
         if (dir == null || checker == null || !isActive()) return false;
 
         this.direction = dir;
 
-        /* kalau lagi cooldown, ganti target ke arah baru (smooth direction change) */
-        if (moveCooldown > 0) {
-            if (targetPosition != null) {
-                Direction currentMoveDir = getMoveDirection();
-                if (currentMoveDir != null) {
-                    if (dir == currentMoveDir) {
-                        /* arah sama: biarkan animasi jalan terus */
-                        return false;
-                    }
-                    if (dir == currentMoveDir.opposite()) {
-                        /* arah lawan: animate kembali ke tile asal (position) */
-                        targetPosition = new Position(position.getRow(), position.getCol());
-                        moveCooldown = getStepTime();
-                        return false;
-                    }
+        /* sedang bergerak antar tile */
+        if (moveCooldown > 0 && targetPosition != null) {
+            Direction currentMoveDir = getMoveDirection();
+            if (currentMoveDir != null) {
+                if (dir == currentMoveDir) {
+                    queuedDirection = null;
+                    return false;
                 }
+                if (dir == currentMoveDir.opposite()) {
+                    /* balik arah: animasi mundur ke tile asal */
+                    targetPosition = new Position(position.getRow(), position.getCol());
+                    moveCooldown = getStepTime();
+                    queuedDirection = null;
+                    return false;
+                }
+                /* tegak lurus: buffer belokan, eksekusi saat commit biar ga teleport */
+                queuedDirection = dir;
+                return false;
             }
-            /* arah tegak lurus: tunggu sampai commit biar ga teleport */
+            queuedDirection = dir;
             return false;
         }
 
@@ -102,11 +105,25 @@ public class Player extends Entity implements ICanUseBomb {
             committed = true;
         }
 
-        /* cek bisa gerak ke arah baru */
-        if (checker.canMove(position, dir, this)) {
-            targetPosition = dir.deltaPosition().add(position);
+        /* kalau ada belokan yang dibuffer, coba belok dulu dari tile yang baru dicommit */
+        Direction desired = queuedDirection != null ? queuedDirection : dir;
+        queuedDirection = null;
+        if (desired != dir) {
+            this.direction = desired;
+        }
+        if (checker.canMove(position, desired, this)) {
+            targetPosition = desired.deltaPosition().add(position);
             moveCooldown = getStepTime();
             return committed;
+        }
+        /* kalau belokan buffered gagal, coba arah input asli */
+        if (desired != dir) {
+            this.direction = dir;
+            if (checker.canMove(position, dir, this)) {
+                targetPosition = dir.deltaPosition().add(position);
+                moveCooldown = getStepTime();
+                return committed;
+            }
         }
         return committed;
     }
@@ -124,6 +141,23 @@ public class Player extends Entity implements ICanUseBomb {
     /* waktu yang dibutuhkan buat 1 langkah, makin cepat makin kecil */
     public double getStepTime() {
         return 1.0 / (Config.BASE_TILES_PER_SECOND * speed);
+    }
+
+    /* progress 0..1 menuju targetPosition; 1 kalau tidak sedang bergerak */
+    public double getMoveProgress() {
+        if (targetPosition == null) return 1.0;
+        double step = getStepTime();
+        if (step <= 0) return 1.0;
+        return Math.max(0.0, Math.min(1.0, 1.0 - (moveCooldown / step)));
+    }
+
+    /* posisi interpolasi logis, dipakai buat cek kick/collision yang sensitif arah */
+    public Position getInterpolatedPosition() {
+        if (targetPosition == null) return position;
+        double p = getMoveProgress();
+        double row = position.getRow() + (targetPosition.getRow() - position.getRow()) * p;
+        double col = position.getCol() + (targetPosition.getCol() - position.getCol()) * p;
+        return new Position((int) Math.round(row), (int) Math.round(col));
     }
 
     public boolean canMoveNow() {
@@ -187,6 +221,16 @@ public class Player extends Entity implements ICanUseBomb {
     /**
      * Dipanggil Game setelah nemu tile buat respawn.
      */
+    public boolean queueBomb() {
+        if (!isActive() || isDead()) return false;
+        if (targetPosition == null && queuedDirection == null) return false;
+        queuedBomb = true;
+        return true;
+    }
+
+    public boolean isBombQueued() { return queuedBomb; }
+    public void clearQueuedBomb() { queuedBomb = false; }
+
     public void respawnAt(Position pos) {
         this.position = new Position(pos.getRow(), pos.getCol());
         this.needRespawn = false;
@@ -194,6 +238,8 @@ public class Player extends Entity implements ICanUseBomb {
         this.invulnerableTime = Config.RESPAWN_INVULNERABLE_TIME;
         this.moveCooldown = 0;
         this.targetPosition = null;
+        this.queuedDirection = null;
+        this.queuedBomb = false;
         this.isSlidingOnIce = false;
         this.slideDirection = null;
     }
@@ -234,6 +280,8 @@ public class Player extends Entity implements ICanUseBomb {
         direction = Direction.DOWN;
         moveCooldown = 0;
         targetPosition = null;
+        queuedDirection = null;
+        queuedBomb = false;
         isSlidingOnIce = false;
         slideDirection = null;
         needRespawn = false;
@@ -260,6 +308,7 @@ public class Player extends Entity implements ICanUseBomb {
     public void setSelectedBombType(BombType type) { selectBombType(type); }
     public void setInvulnerable(boolean v) { this.invulnerable = v; }
     public Position getTargetPosition() { return targetPosition; }
+    public Direction getQueuedDirection() { return queuedDirection; }
 
     /* kick animation (B02) */
     public double getKickTime() { return kickTime; }
@@ -317,16 +366,33 @@ public class Player extends Entity implements ICanUseBomb {
         updateKickTime(deltaTime);
     }
 
+    /* dipanggil GameLoop setelah update agar belokan/bomb buffered langsung lanjut */
+    public void continueQueuedMove(CollisionChecker checker) {
+        if (checker == null || !isActive() || moveCooldown > 0 || targetPosition != null) return;
+        if (queuedBomb) {
+            /* bomb ditunda sampai tile benar-benar commit */
+            return;
+        }
+        Direction desired = queuedDirection;
+        queuedDirection = null;
+        if (desired == null) return;
+        this.direction = desired;
+        if (checker.canMove(position, desired, this)) {
+            targetPosition = desired.deltaPosition().add(position);
+            moveCooldown = getStepTime();
+        }
+    }
+
     @Override
-    public void applyExplosion(int damage, List<Position> affectedTiles) {
+    public boolean applyExplosion(int damage, List<Position> affectedTiles) {
         /* player cuma kehilangan 1 nyawa berapapun damage bomb-nya */
-        if (invulnerable || affectedTiles == null) return;
+        if (invulnerable || affectedTiles == null) return false;
         for (Position tile : affectedTiles) {
             if (position.isSameTile(tile)) {
-                takeDamage();
-                return;
+                return takeDamage();
             }
         }
+        return false;
     }
 
     @Override

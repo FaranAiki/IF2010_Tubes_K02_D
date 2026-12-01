@@ -28,4 +28,9 @@ public class NoOpMixer implements IMixer {
     public void sync(GameState state, Game game) {
         /* no-op */
     }
+
+    @Override
+    public void play(SoundEvent event) {
+        /* no-op */
+    }
 }

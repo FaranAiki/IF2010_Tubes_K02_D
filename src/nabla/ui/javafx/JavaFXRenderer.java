@@ -169,13 +169,13 @@ public class JavaFXRenderer implements IRenderer {
         menuStrip = new Canvas(560, 64);
 
         Button play = menuButton("Play", "btnPlay");
-        play.setOnAction(e -> startDefaultGame());
+        play.setOnAction(e -> { playSelectSound(); startDefaultGame(); });
         Button how = menuButton("How to Play", "btnHowToPlay");
-        how.setOnAction(e -> game.setGameState(GameState.HOW_TO_PLAY));
+        how.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.HOW_TO_PLAY); });
         Button maker = menuButton("Map Maker", "btnMapMaker");
-        maker.setOnAction(e -> game.setGameState(GameState.MAP_MAKER));
+        maker.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MAP_MAKER); });
         Button exit = menuButton("Exit", "btnExit");
-        exit.setOnAction(e -> exitApp());
+        exit.setOnAction(e -> { playSelectSound(); exitApp(); });
 
         Label credit = new Label("K02-D  IF2010");
         credit.setFont(pixel(8));
@@ -233,7 +233,7 @@ public class JavaFXRenderer implements IRenderer {
         }
 
         Button back = menuButton("Back", "btnHowToBack");
-        back.setOnAction(e -> game.setGameState(GameState.MENU));
+        back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
 
         VBox box = new VBox(20, title, rows, back);
         box.setAlignment(Pos.CENTER);
@@ -245,9 +245,9 @@ public class JavaFXRenderer implements IRenderer {
     private Node buildPause() {
         Label title = heading("Paused");
         Button resume = menuButton("Resume", "btnResume");
-        resume.setOnAction(e -> game.setGameState(GameState.PLAYING));
+        resume.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.PLAYING); });
         Button menu = menuButton("Main Menu", "btnPauseMenu");
-        menu.setOnAction(e -> game.setGameState(GameState.MENU));
+        menu.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
         VBox box = new VBox(18, title, resume, menu);
         box.setAlignment(Pos.CENTER);
         box.setStyle("-fx-background-color: rgba(15,15,27,0.85);");
@@ -258,9 +258,9 @@ public class JavaFXRenderer implements IRenderer {
     private VBox buildGameOver() {
         gameOverTitle = heading("GAME OVER");
         Button retry = menuButton("Play Again", "btnRetry");
-        retry.setOnAction(e -> game.restart());
+        retry.setOnAction(e -> { playSelectSound(); game.restart(); });
         Button menu = menuButton("Main Menu", "btnGameOverMenu");
-        menu.setOnAction(e -> game.setGameState(GameState.MENU));
+        menu.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
         VBox box = new VBox(18, gameOverTitle, retry, menu);
         box.setAlignment(Pos.CENTER);
         box.setStyle("-fx-background-color: rgba(15,15,27,0.85);");
@@ -342,6 +342,11 @@ public class JavaFXRenderer implements IRenderer {
         Rectangle r = new Rectangle(1, h);
         r.setFill(Color.TRANSPARENT);
         return r;
+    }
+
+    private void playSelectSound() {
+        nabla.game.GameEventListener l = game.getEventListener();
+        if (l != null) l.onSound(nabla.ui.SoundEvent.MENU_SELECT);
     }
 
     private void exitApp() {

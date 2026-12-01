@@ -15,6 +15,7 @@ import nabla.singleton.Config;
 import nabla.type.TileType;
 import nabla.type.EnemyBehavior;
 import nabla.type.GameState;
+import nabla.ui.SoundEvent;
 import nabla.util.Direction;
 import nabla.util.Position;
 import java.util.ArrayList;
@@ -49,8 +50,24 @@ public class Game {
     private double timer;
     private GameState gameState = GameState.MENU;
     private CollisionChecker collisionChecker;
+    private volatile GameEventListener eventListener;
 
     public Game() {
+    }
+
+    public void setEventListener(GameEventListener listener) {
+        this.eventListener = listener;
+    }
+
+    public GameEventListener getEventListener() {
+        return eventListener;
+    }
+
+    private void emit(SoundEvent event) {
+        GameEventListener l = eventListener;
+        if (l != null && event != null) {
+            l.onSound(event);
+        }
     }
 
     public synchronized void initialize(Map map) {
@@ -141,14 +158,17 @@ public class Game {
             return true;
         }
 
-        /* gagal gerak, cek ada bomb di depan ga */
-        if (player.canKick()) {
+        /* gagal gerak, cek ada bomb di depan ga.
+         * Kick hanya saat player benar-benar di tile (bukan mid-transition)
+         * supaya tidak nendang bomb diagonal gara-gara posisi visual/logis belum sinkron. */
+        if (player.canKick() && player.getTargetPosition() == null) {
             Position front = dir.deltaPosition().add(player.getPosition());
             Bomb bomb = getBombAt(front);
             if (bomb != null && !bomb.isMoving() && canBombMoveTo(bomb, dir)) {
                 bomb.kick(dir);
                 double kickDuration = 1.0 / Config.BOMB_KICK_SPEED * 2.0;
                 player.setKick(dir, kickDuration);
+                emit(SoundEvent.BOMB_KICK);
             }
         }
         return false;
@@ -223,6 +243,23 @@ public class Game {
 
     public synchronized boolean placeBomb() {
         if (!isPlaying() || player == null || currentMap == null) return false;
+        if (player.getTargetPosition() != null || player.getQueuedDirection() != null) {
+            /* tunggu sampai player commit ke tile */
+            return player.queueBomb();
+        }
+        return placeBombAtPlayer();
+    }
+
+    /* dipanggil GameLoop saat ada queued bomb dan player sudah commit */
+    public synchronized boolean consumeQueuedBomb() {
+        if (!isPlaying() || player == null || !player.isBombQueued()) return false;
+        if (player.getTargetPosition() != null || player.getQueuedDirection() != null) return false;
+        player.clearQueuedBomb();
+        return placeBombAtPlayer();
+    }
+
+    private boolean placeBombAtPlayer() {
+        if (player == null || currentMap == null) return false;
         Position pos = player.getPosition();
         /* tile harus bisa dilalui dan ga ada bomb aktif lain (F02.3) */
         if (getBombAt(pos) != null) return false;
@@ -234,6 +271,7 @@ public class Game {
         if (!player.placeBomb()) return false;
         Bomb bomb = BombFactory.create(type, player, new Position(pos.getRow(), pos.getCol()), player.getBlastRange());
         bombs.add(bomb);
+        emit(SoundEvent.BOMB_PLACE);
         return true;
     }
 
@@ -245,7 +283,9 @@ public class Game {
 
     public synchronized BombType cycleBombType() {
         if (player == null) return BombType.NORMAL;
-        return player.cycleBombType();
+        BombType next = player.cycleBombType();
+        emit(SoundEvent.MENU_SELECT);
+        return next;
     }
 
     /**
@@ -254,11 +294,14 @@ public class Game {
      */
     public synchronized void detonateRemoteBombs() {
         if (player == null) return;
+        boolean any = false;
         for (Bomb b: bombs) {
             if (b.isActive() && b.getOwner() == player && b.getType() == BombType.REMOTE) {
                 b.trigger();
+                any = true;
             }
         }
+        if (any) emit(SoundEvent.REMOTE_DETONATE);
     }
 
     public synchronized boolean hasActiveRemoteBomb() {
