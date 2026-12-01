@@ -95,6 +95,23 @@ public class GameLoop implements Runnable {
         Player player = game.getPlayer();
         if (player != null) {
             player.update(dt);
+            /* F07.2: auto-slide di ICE */
+            if (player.isSlidingOnIce()) {
+                Direction slideDir = player.getSlideDirection();
+                if (slideDir != null && checker != null) {
+                    /* saat sliding, gunakan targetPosition kalau ada, atau position */
+                    Position current = player.getTargetPosition() != null ? player.getTargetPosition() : player.getPosition();
+                    Position next = slideDir.deltaPosition().add(current);
+                    TileType nextTile = checker.getTileAt(next);
+                    boolean canSlide = checker.canMove(current, slideDir, player);
+                    if (canSlide && nextTile == TileType.ICE) {
+                        player.move(slideDir, checker);
+                    } else {
+                        /* nampak obstacle atau tile bukan ICE -> berhenti slide */
+                        player.stopIceSlide();
+                    }
+                }
+            }
         }
         for (NormalEnemy enemy: game.getEnemies()) {
             enemy.updateEnemy(dt, player, checker);

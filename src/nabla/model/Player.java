@@ -31,6 +31,11 @@ public class Player extends Entity implements ICanUseBomb {
 
     /* jeda antar langkah biar geraknya ikut speed (F01.2.1) */
     private double moveCooldown = 0;
+    private Position targetPosition = null; /* tile tujuan saat sedang bergerak */
+
+    /* ice sliding (F07.2) */
+    private boolean isSlidingOnIce = false;
+    private Direction slideDirection = null;
 
     /* kick animation (B02) */
     private double kickTime = 0;
@@ -55,19 +60,52 @@ public class Player extends Entity implements ICanUseBomb {
      * <p>
      * Alur: Controller -> Game -> Player -> CollisionChecker -> balik ke Player.
      * Player nanya checker apakah bisa bergerak, jika bisa update posisi.
+     * <p>
+     * Selama moveCooldown > 0, player bisa ganti arah ke MANA SAJA (smooth).
+     * Target diganti ke tile baru, cooldown direset.
+     * Posisi logis hanya berubah saat cooldown selesai tanpa input baru.
      *
-     * @return true kalau posisi berubah
+     * @return true kalau posisi logis berubah (sudah sampai tile baru)
      */
     public boolean move(Direction dir, CollisionChecker checker) {
         if (dir == null || checker == null || !isActive()) return false;
-        if (!canMoveNow()) return false;
 
         this.direction = dir;
-        if (checker.canMove(position, dir, this)) {
-            position = dir.deltaPosition().add(position);
-            moveCooldown = getStepTime();
+
+        /* kalau lagi cooldown, ganti target ke arah baru (smooth direction change) */
+        if (moveCooldown > 0) {
+            if (targetPosition != null) {
+                Direction currentMoveDir = getMoveDirection();
+                if (currentMoveDir != null && dir == currentMoveDir.opposite()) {
+                    /* arah lawan: animate kembali ke tile asal (position) */
+                    targetPosition = new Position(position.getRow(), position.getCol());
+                    moveCooldown = getStepTime();
+                    return false;
+                }
+            }
+            /* arah beda (bukan lawan): target = tile baru di arah itu */
+            Position origin = position;
+            Position newTarget = dir.deltaPosition().add(origin);
+            if (checker.canMove(origin, dir, this)) {
+                targetPosition = newTarget;
+                moveCooldown = getStepTime();
+                return false;
+            }
+            return false;
+        }
+
+        /* cooldown selesai, commit ke targetPosition kalau ada */
+        if (targetPosition != null) {
+            position = new Position(targetPosition.getRow(), targetPosition.getCol());
+            targetPosition = null;
             checker.resolveCollisions(this, position);
-            return true;
+        }
+
+        /* cek bisa gerak ke arah baru */
+        if (checker.canMove(position, dir, this)) {
+            targetPosition = dir.deltaPosition().add(position);
+            moveCooldown = getStepTime();
+            return false;
         }
         return false;
     }
@@ -181,6 +219,9 @@ public class Player extends Entity implements ICanUseBomb {
         canKick = Config.BOMB_KICK_ENABLED;
         direction = Direction.DOWN;
         moveCooldown = 0;
+        targetPosition = null;
+        isSlidingOnIce = false;
+        slideDirection = null;
         needRespawn = false;
         position = new Position(spawnPoint.getRow(), spawnPoint.getCol());
         active = true;
@@ -204,6 +245,7 @@ public class Player extends Entity implements ICanUseBomb {
     /* pake selectBombType() aja biar aturan remote kecek */
     public void setSelectedBombType(BombType type) { selectBombType(type); }
     public void setInvulnerable(boolean v) { this.invulnerable = v; }
+    public Position getTargetPosition() { return targetPosition; }
 
     /* kick animation (B02) */
     public double getKickTime() { return kickTime; }
@@ -216,6 +258,18 @@ public class Player extends Entity implements ICanUseBomb {
         if (kickTime > 0) kickTime -= deltaTime;
     }
     public boolean isKicking() { return kickTime > 0; }
+
+    /* ice sliding (F07.2) */
+    public boolean isSlidingOnIce() { return isSlidingOnIce; }
+    public Direction getSlideDirection() { return slideDirection; }
+    public void startIceSlide(Direction dir) {
+        this.isSlidingOnIce = true;
+        this.slideDirection = dir;
+    }
+    public void stopIceSlide() {
+        this.isSlidingOnIce = false;
+        this.slideDirection = null;
+    }
 
     @Override
     public void onCollide(Entity other) {
@@ -230,6 +284,12 @@ public class Player extends Entity implements ICanUseBomb {
     public void update(double deltaTime) {
         if (moveCooldown > 0) {
             moveCooldown -= deltaTime;
+            if (moveCooldown <= 0 && targetPosition != null) {
+                /* cooldown selesai, commit posisi ke target */
+                moveCooldown = 0;
+                position = new Position(targetPosition.getRow(), targetPosition.getCol());
+                targetPosition = null;
+            }
         }
         if (invulnerableTime > 0) {
             invulnerableTime -= deltaTime;

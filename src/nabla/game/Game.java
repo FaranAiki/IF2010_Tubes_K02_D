@@ -12,6 +12,7 @@ import nabla.model.enemy.NormalEnemy;
 import nabla.model.powerup.PowerUp;
 import nabla.model.world.Map;
 import nabla.singleton.Config;
+import nabla.type.TileType;
 import nabla.type.EnemyBehavior;
 import nabla.type.GameState;
 import nabla.util.Direction;
@@ -118,14 +119,25 @@ public class Game {
     /**
      * Gerakin player (F01.2.3). Kalau ketabrak bomb dan player bisa nendang,
      * bomb-nya ditendang (B02).
+     * <p>
+     * Kalau player ada di ICE, player slide otomatis ke arah yang sama (F07.2).
      *
      * @return true kalau posisi player berubah
      */
     public synchronized boolean movePlayer(Direction dir) {
         if (!isPlaying() || player == null || collisionChecker == null || dir == null) return false;
-        if (!player.canMoveNow()) return false;
+        
+        /* kalau lagi slide di ICE, ga bisa ganti arah - harus nunggu nampak obstacle */
+        if (player.isSlidingOnIce()) {
+            return false;
+        }
 
         if (player.move(dir, collisionChecker)) {
+            /* cek apakah tile baru adalah ICE, kalau ya mulai slide */
+            TileType tile = collisionChecker.getTileAt(player.getPosition());
+            if (tile == TileType.ICE) {
+                player.startIceSlide(dir);
+            }
             return true;
         }
 

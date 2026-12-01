@@ -142,8 +142,10 @@ final class GameView {
         if (bombs > lastBombCount) placeUntil = t + PLACE_TIME;
         lastBombCount = bombs;
 
+        /* gunakan targetPosition untuk visual interpolasi saat sedang bergerak */
+        Position visualTarget = p.getTargetPosition() != null ? p.getTargetPosition() : p.getPosition();
         Tween tw = tweens.get(p);
-        double[] v = visual(p, p.getPosition(), p.getStepTime(), t);
+        double[] v = visual(p, visualTarget, p.getStepTime(), t);
         tw = tweens.get(p);
         if (tw.moving(t)) lastPlayerStepEnd = tw.start + tw.dur;
 
