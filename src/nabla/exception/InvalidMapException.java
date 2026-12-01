@@ -30,6 +30,18 @@ public class InvalidMapException extends RuntimeException {
     }
 
     /**
+     * Buat exception dengan satu pesan kesalahan dan penyebab aslinya
+     * (misalnya {@link java.io.IOException} saat file map tidak bisa dibaca).
+     *
+     * @param message pesan kesalahan
+     * @param cause   exception penyebab
+     */
+    public InvalidMapException(String message, Throwable cause) {
+        super(message, cause);
+        this.errors = Collections.singletonList(message);
+    }
+
+    /**
      * Buat exception yang berisi seluruh kesalahan hasil validasi.
      *
      * @param errors daftar kesalahan, tidak boleh kosong

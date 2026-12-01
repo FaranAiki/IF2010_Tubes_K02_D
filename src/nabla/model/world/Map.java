@@ -49,6 +49,13 @@ public class Map {
     /* Map tidak bisa berubah-ubah sehingga digunakan final */
     private final Size size;
 
+    /*
+     * Nama dan layout asli, disimpan agar map bisa dibangun ulang dari awal (F00.4).
+     * null jika Map dibuat lewat konstruktor, bukan fromLayout.
+     */
+    private String name;
+    private String layout;
+
     /* Array asli dari tiles */
     private TileType[][] tiles;
 
@@ -99,6 +106,8 @@ public class Map {
 
         Map map = new Map(width, height);
         map.tiles = new TileType[height][width];
+        map.name = name;
+        map.layout = layout;
 
         for (int row = 0; row < height; row++) {
             String line = lines[row].replaceAll("\\s+", "");
@@ -320,6 +329,29 @@ public class Map {
     private static String describe(Position pos) {
         return "baris " + (pos.getRow() + 1) + " kolom " + (pos.getCol() + 1);
     }
+
+    /**
+     * Buat Map baru dari layout asli, seperti saat pertama kali dimuat (F00.4).
+     * <p>
+     * Dipakai saat restart: block yang sudah dihancurkan (dihapus dari {@link #getBlocks()})
+     * muncul kembali, tile yang berubah dikembalikan, dan objek Map lama tidak disentuh.
+     * Validasi tidak diulang karena layout yang sama sudah lolos parsing sebelumnya.
+     *
+     * @return Map baru yang tidak berbagi state dengan Map ini
+     * @throws IllegalStateException jika Map ini tidak dibuat lewat {@link #fromLayout(String, String)}
+     */
+    public Map freshCopy() {
+        if (layout == null) {
+            throw new IllegalStateException("Map tidak punya layout asli, tidak bisa dibuat ulang");
+        }
+        return fromLayout(name, layout);
+    }
+
+    /** @return nama map (baris pertama file map), atau {@code null} jika tidak dibuat dari layout */
+    public String getName() { return name; }
+
+    /** @return layout asli map, atau {@code null} jika tidak dibuat dari layout */
+    public String getLayout() { return layout; }
 
     public Size getSize() { return size; }
 
