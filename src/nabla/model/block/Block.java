@@ -7,13 +7,15 @@ import nabla.type.BlockType;
 import nabla.util.Position;
 
 /**
- * Block objek map yang menghalangi pergerakan dan penyebaran Explosion (F04).
- * Termasuk Entity karena menimpa Tile
+ * Block adalah objek map yang menghalangi pergerakan dan penyebaran Explosion (F04).
+ * Termasuk Entity karena menimpa Tile.
  * <p>
+ * Semua jenis block menghentikan penyebaran Explosion; apakah block ikut hancur
+ * ditentukan oleh {@link #isDestructibleByBombType(BombType)}.
  * <ul>
- *   <li><b>Design Pattern Factory Method</b> Buat block melalui {@link BlockFactory}, bukan langsung {@code new}.</li>
- *   <li><b>Design Pattern Strategy Pattern</b> Perilaku "dihancurkan" dan "menghentikan ledakan" diatur oleh
- *       strategy, bukan if-else.</li>
+ *   <li><b>Factory Method</b>: buat block melalui {@link BlockFactory}, bukan langsung {@code new}.</li>
+ *   <li><b>Polymorphism</b>: setiap subclass meng-override {@link #isDestructibleByBombType(BombType)}
+ *       dan {@link #destroy()}, sehingga pemanggil tidak perlu if-else berdasarkan jenis block.</li>
  * </ul>
  */
 public abstract class Block extends Entity {
@@ -25,13 +27,18 @@ public abstract class Block extends Entity {
         this.type = type;
     }
 
-    public abstract boolean isDestructibleByExplosion();
-
+    /**
+     * Cek apakah block hancur jika terkena Explosion dari bomb berjenis tertentu.
+     *
+     * @param bombType jenis bomb sumber Explosion
+     * @return {@code true} jika block hancur oleh Explosion tersebut
+     */
     public abstract boolean isDestructibleByBombType(BombType bombType);
 
+    /**
+     * Hancurkan block (menonaktifkan block jika memang bisa dihancurkan).
+     */
     public abstract void destroy();
-
-    public abstract boolean stopsExplosion();
 
     @Override
     public boolean blocksMovement() {
