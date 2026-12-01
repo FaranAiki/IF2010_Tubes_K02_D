@@ -8,10 +8,14 @@ import nabla.type.PowerUpType;
 import nabla.type.TileType;
 import nabla.util.Position;
 import nabla.util.Size;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Queue;
+import java.util.Set;
 
 /**
  * Map representasi area permainan berbentuk grid (F07).
@@ -26,6 +30,22 @@ import java.util.List;
  * </ul>
  */
 public class Map {
+    /** Lebar map yang diwajibkan F00.3 (kolom). */
+    public static final int REQUIRED_WIDTH = 14;
+    /** Tinggi map yang diwajibkan F00.3 (baris). */
+    public static final int REQUIRED_HEIGHT = 10;
+    /** Jumlah spawn Player yang diwajibkan. */
+    public static final int REQUIRED_PLAYER_SPAWNS = 1;
+    /** Jumlah spawn Normal Enemy yang diwajibkan. */
+    public static final int REQUIRED_ENEMY_SPAWNS = 5;
+    /** Jumlah spawn Boss yang diwajibkan. */
+    public static final int REQUIRED_BOSS_SPAWNS = 1;
+    /** Jumlah pintu keluar yang diwajibkan. */
+    public static final int REQUIRED_EXITS = 1;
+
+    /* Arah gerak BFS: atas, bawah, kiri, kanan (selisih baris, selisih kolom) */
+    private static final int[][] DIRECTIONS = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
+
     /* Map tidak bisa berubah-ubah sehingga digunakan final */
     private final Size size;
 
@@ -142,14 +162,163 @@ public class Map {
     }
 
     /**
-     * Validasi map (F00.3). Override oleh subclass.
+     * Validasi map sesuai F00.3. Subclass boleh meng-override untuk aturan tambahan.
+     * <p>
+     * Aturan yang dicek:
+     * <ol>
+     *   <li>Ukuran tepat {@value #REQUIRED_WIDTH} kolom x {@value #REQUIRED_HEIGHT} baris.</li>
+     *   <li>Tepat {@value #REQUIRED_PLAYER_SPAWNS} spawn Player, {@value #REQUIRED_ENEMY_SPAWNS}
+     *       spawn Normal Enemy, {@value #REQUIRED_BOSS_SPAWNS} spawn Boss, dan
+     *       {@value #REQUIRED_EXITS} Exit. Dihitung langsung dari grid tile sehingga simbol
+     *       yang dobel tetap terdeteksi.</li>
+     *   <li>Semua titik spawn dan Exit berada di tile yang bisa dilalui dan tidak saling menempati.</li>
+     *   <li>Ada jalur dari Player ke Boss dan dari Player ke Exit (dicek dengan BFS,
+     *       lihat {@code reachableFrom}).</li>
+     * </ol>
+     * Semua kesalahan dikumpulkan dulu, lalu dilempar sekaligus.
+     *
+     * @throws InvalidMapException jika ada minimal satu aturan yang dilanggar;
+     *         {@link InvalidMapException#getErrors()} berisi seluruh kesalahan
      */
     public void validate() {
-        if (playerSpawn == null) throw new InvalidMapException("Tidak ada spawn player");
-        /* TODO jangan hardcode 5 */
-        if (enemySpawns.size() != 5) throw new InvalidMapException("Harus ada 5 spawn enemy, dapat " + enemySpawns.size());
-        if (bossSpawn == null) throw new InvalidMapException("Tidak ada spawn boss");
-        if (exit == null) throw new InvalidMapException("Tidak ada pintu keluar");
+        List<String> errors = new ArrayList<>();
+
+        /* 1. Ukuran */
+        if (getWidth() != REQUIRED_WIDTH) {
+            errors.add("Lebar map harus " + REQUIRED_WIDTH + " kolom, dapat " + getWidth());
+        }
+        if (getHeight() != REQUIRED_HEIGHT) {
+            errors.add("Tinggi map harus " + REQUIRED_HEIGHT + " baris, dapat " + getHeight());
+        }
+
+        /* 2. Jumlah spawn & exit, dihitung ulang dari grid (field bisa tertimpa saat parsing) */
+        List<Position> players = findTiles(TileType.SPAWN_PLAYER);
+        List<Position> enemies = findTiles(TileType.SPAWN_ENEMY);
+        List<Position> bosses = findTiles(TileType.SPAWN_BOSS);
+        List<Position> exits = findTiles(TileType.EXIT);
+
+        checkCount(errors, "spawn Player", players, REQUIRED_PLAYER_SPAWNS);
+        checkCount(errors, "spawn Normal Enemy", enemies, REQUIRED_ENEMY_SPAWNS);
+        checkCount(errors, "spawn Boss", bosses, REQUIRED_BOSS_SPAWNS);
+        checkCount(errors, "Exit", exits, REQUIRED_EXITS);
+
+        /* 3. Spawn harus di tile yang bisa dilalui dan tidak bertumpuk */
+        List<Position> allSpawns = new ArrayList<>();
+        allSpawns.addAll(players);
+        allSpawns.addAll(enemies);
+        allSpawns.addAll(bosses);
+        allSpawns.addAll(exits);
+
+        Set<Position> occupied = new HashSet<>();
+        for (Position pos : allSpawns) {
+            if (!occupied.add(pos)) {
+                errors.add("Lebih dari satu titik spawn di " + describe(pos));
+            }
+            if (!isPassable(tiles[pos.getRow()][pos.getCol()])) {
+                errors.add("Titik spawn di " + describe(pos) + " tidak bisa dilalui");
+            }
+        }
+
+        /* 4. Jalur, hanya bisa dicek jika titik awalnya jelas (tepat satu Player) */
+        if (players.size() == REQUIRED_PLAYER_SPAWNS) {
+            Set<Position> reachable = reachableFrom(players.get(0));
+            if (bosses.size() == REQUIRED_BOSS_SPAWNS && !reachable.contains(bosses.get(0))) {
+                errors.add("Tidak ada jalur dari Player " + describe(players.get(0))
+                        + " ke Boss " + describe(bosses.get(0)));
+            }
+            if (exits.size() == REQUIRED_EXITS && !reachable.contains(exits.get(0))) {
+                errors.add("Tidak ada jalur dari Player " + describe(players.get(0))
+                        + " ke Exit " + describe(exits.get(0)));
+            }
+        }
+
+        if (!errors.isEmpty()) {
+            throw new InvalidMapException(errors);
+        }
+    }
+
+    /**
+     * Cari semua tile yang bisa dicapai dari {@code start} (Breadth-First Search).
+     * <p>
+     * Mulai dari {@code start}, periksa tetangga atas/bawah/kiri/kanan. Tetangga yang
+     * masih di dalam map, bisa dilalui, dan belum pernah dikunjungi dimasukkan ke antrean.
+     * Diulang sampai antrean kosong.
+     *
+     * @param start posisi awal (biasanya spawn Player)
+     * @return himpunan semua posisi yang bisa dicapai, termasuk {@code start}
+     */
+    private Set<Position> reachableFrom(Position start) {
+        Set<Position> visited = new HashSet<>();
+        Queue<Position> queue = new ArrayDeque<>();
+
+        visited.add(start);
+        queue.add(start);
+
+        while (!queue.isEmpty()) {
+            Position current = queue.poll();
+            for (int[] dir : DIRECTIONS) {
+                int row = current.getRow() + dir[0];
+                int col = current.getCol() + dir[1];
+                if (!isInside(row, col) || !isPassable(tiles[row][col])) {
+                    continue;
+                }
+                /* Position baru, bukan current.move(), karena Position mutable */
+                Position next = new Position(row, col);
+                if (visited.add(next)) {
+                    queue.add(next);
+                }
+            }
+        }
+        return visited;
+    }
+
+    /**
+     * Tile yang bisa dilalui untuk keperluan validasi jalur. Hanya tembok
+     * {@link TileType#INDESTRUCTIBLE} ('#') yang menghalangi; block 'D' dan 'R'
+     * dianggap bisa dilalui karena bisa dihancurkan, tile lingkungan lain juga
+     * dianggap bisa dilalui (misalnya Gate bisa dibuka lewat Switch).
+     */
+    private static boolean isPassable(TileType tile) {
+        return tile != null && tile != TileType.INDESTRUCTIBLE;
+    }
+
+    private boolean isInside(int row, int col) {
+        return row >= 0 && row < getHeight() && col >= 0 && col < getWidth();
+    }
+
+    /** Kumpulkan posisi semua tile berjenis {@code type}, urut baris lalu kolom. */
+    private List<Position> findTiles(TileType type) {
+        List<Position> result = new ArrayList<>();
+        for (int row = 0; row < getHeight(); row++) {
+            for (int col = 0; col < getWidth(); col++) {
+                if (tiles[row][col] == type) {
+                    result.add(new Position(row, col));
+                }
+            }
+        }
+        return result;
+    }
+
+    private static void checkCount(List<String> errors, String label, List<Position> found, int required) {
+        if (found.size() == required) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder("Harus ada tepat " + required + " " + label
+                + ", dapat " + found.size());
+        if (!found.isEmpty()) {
+            sb.append(" (");
+            for (int i = 0; i < found.size(); i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(describe(found.get(i)));
+            }
+            sb.append(")");
+        }
+        errors.add(sb.toString());
+    }
+
+    /** Posisi dalam format yang dibaca manusia, nomor mulai dari 1 (sama seperti fromLayout). */
+    private static String describe(Position pos) {
+        return "baris " + (pos.getRow() + 1) + " kolom " + (pos.getCol() + 1);
     }
 
     public Size getSize() { return size; }
