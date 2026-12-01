@@ -5,7 +5,7 @@ import nabla.type.GameState;
 import nabla.singleton.Config;
 
 /**
- * Base class untuk renderer implementations.
+ * Base class untuk renderer immediate-mode (CLI, Swing).
  * <p>
  * Renderer punya thread sendiri dan hanya fokus pada rendering state permainan
  * dari {@link Game}. Subclass hanya perlu mengimplementasikan method render-nya.
@@ -49,7 +49,27 @@ public abstract class AbstractRenderer implements IRenderer {
         return game;
     }
 
-    /* TODO: keknya ini ngga bagus kalau buat nambah scene */
+    @Override
+    public abstract void renderGame(Game game);
+
+    /* ---- immediate-mode methods (implemented by subclasses) ---- */
+
+    protected abstract void renderMenu();
+
+    protected abstract void renderHowToPlay();
+
+    protected abstract void renderGameOver(GameState state);
+
+    protected abstract void renderGameOverOptions();
+
+    protected abstract void renderPaused();
+
+    protected abstract void renderInvalidChoice();
+
+    protected abstract void renderExitMessage();
+
+    /* ---- render loop ---- */
+
     private void renderLoop() {
         while (running) {
             GameState state = game.getGameState();

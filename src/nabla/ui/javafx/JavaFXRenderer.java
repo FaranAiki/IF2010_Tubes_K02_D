@@ -30,7 +30,6 @@ import nabla.model.enemy.NormalEnemy;
 import nabla.model.world.Map;
 import nabla.singleton.Config;
 import nabla.type.GameState;
-import nabla.type.TileType;
 import nabla.ui.IRenderer;
 import nabla.util.Position;
 
@@ -40,9 +39,9 @@ import java.nio.file.Path;
 /**
  * Renderer JavaFX.
  * <p>
- * Setiap frame (AnimationTimer) renderer membaca {@link GameState} dari {@link Game}
- * lalu menampilkan layar yang sesuai: Main Menu, Playing, Paused, How To Play,
- * Map Maker, dan Game Over. Tombol pada menu hanya mengubah state Game.
+ * Menggunakan AnimationTimer untuk rendering frame-by-frame.
+ * UI screens (Menu, HowToPlay, MapMaker, Pause, GameOver) dibangun sekali
+ * di start() dan ditampilkan/tersembunyi via showScreen().
  */
 public class JavaFXRenderer implements IRenderer {
     private static final double WIDTH = 960;
@@ -157,8 +156,6 @@ public class JavaFXRenderer implements IRenderer {
         canvas.setVisible(state == GameState.PLAYING || state == GameState.PAUSED || over);
         canvas.getParent().requestFocus();
     }
-
-    /* ===================== screens ===================== */
 
     private Node buildMenu() {
         Label title = new Label("NANGOR BLAST");
@@ -351,8 +348,6 @@ public class JavaFXRenderer implements IRenderer {
         System.exit(0);
     }
 
-    /* ===================== IRenderer ===================== */
-
     @Override
     public void stop() {
         running = false;
@@ -370,34 +365,5 @@ public class JavaFXRenderer implements IRenderer {
     @Override
     public Game getGame() {
         return game;
-    }
-
-    /* Layar dibangun sekali di start() dan ditukar lewat showScreen(), jadi method ini no-op. */
-    @Override
-    public void renderMenu() {
-    }
-
-    @Override
-    public void renderHowToPlay() {
-    }
-
-    @Override
-    public void renderGameOver(GameState state) {
-    }
-
-    @Override
-    public void renderGameOverOptions() {
-    }
-
-    @Override
-    public void renderPaused() {
-    }
-
-    @Override
-    public void renderInvalidChoice() {
-    }
-
-    @Override
-    public void renderExitMessage() {
     }
 }
