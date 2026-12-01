@@ -1,6 +1,7 @@
 package nabla.model.powerup;
 
 import nabla.model.Player;
+import nabla.type.PowerUpType;
 import nabla.util.Position;
 
 /**
@@ -9,7 +10,7 @@ import nabla.util.Position;
 public class RemoteDetonatorPowerUp extends PowerUp {
 
     public RemoteDetonatorPowerUp(Position position) {
-        super(position);
+        super(PowerUpType.REMOTE_DETONATOR, position);
     }
 
     @Override

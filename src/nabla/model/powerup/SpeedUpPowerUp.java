@@ -1,6 +1,7 @@
 package nabla.model.powerup;
 
 import nabla.model.Player;
+import nabla.type.PowerUpType;
 import nabla.util.Position;
 
 /**
@@ -9,7 +10,7 @@ import nabla.util.Position;
 public class SpeedUpPowerUp extends PowerUp {
 
     public SpeedUpPowerUp(Position position) {
-        super(position);
+        super(PowerUpType.SPEED_UP, position);
     }
 
     @Override

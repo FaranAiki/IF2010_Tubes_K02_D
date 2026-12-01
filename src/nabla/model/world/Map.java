@@ -3,6 +3,8 @@ package nabla.model.world;
 import nabla.exception.InvalidMapException;
 import nabla.model.block.Block;
 import nabla.model.block.BlockFactory;
+import nabla.model.powerup.PowerUp;
+import nabla.model.powerup.PowerUpFactory;
 import nabla.type.BlockType;
 import nabla.type.PowerUpType;
 import nabla.type.TileType;
@@ -15,6 +17,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Queue;
+import java.util.Random;
 import java.util.Set;
 
 /**
@@ -56,6 +59,9 @@ public class Map {
     private String name;
     private String layout;
 
+    /* Sumber acak isi Power-Up block, dipakai lagi oleh freshCopy(). null jika tidak dari layout */
+    private Random random;
+
     /* Array asli dari tiles */
     private TileType[][] tiles;
 
@@ -84,6 +90,16 @@ public class Map {
     }
 
     /**
+     * Buat Map dari string layout dengan sumber acak baru ({@code new Random()}).
+     * Lihat {@link #fromLayout(String, String, Random)}.
+     *
+     * @throws InvalidMapException jika panjang baris tidak sama atau ada simbol yang tidak dikenal
+     */
+    public static Map fromLayout(String name, String layout) {
+        return fromLayout(name, layout, new Random());
+    }
+
+    /**
      * Buat Map dari string layout (F07.2 Legenda).
      * Design Pattern Factory Method
      * Digunakan untuk mengubah suatu String menjadi objek Map
@@ -91,11 +107,16 @@ public class Map {
      * <p>
      * Simbol Power-Up ('+', 'f', 's', 'r', 'h') menjadi tile {@link TileType#WALKABLE}
      * dan posisinya disimpan di {@link #getInitialPowerUps()}.
+     * <p>
+     * Setiap Destructible Block diisi Power-Up acak (lihat {@link PowerUpFactory#randomDrop}),
+     * lalu dipastikan ada minimal satu Remote Detonator (F06.3.9).
      *
+     * @param random sumber acak untuk isi block; berikan seed tetap agar hasilnya bisa diulang
+     *               (misalnya untuk pengujian). Disimpan dan dipakai lagi oleh {@link #freshCopy()}.
      * @throws InvalidMapException jika panjang baris tidak sama atau ada simbol yang
      *         tidak dikenal (pesan berisi nomor baris, kolom, dan simbolnya, mulai dari 1)
      */
-    public static Map fromLayout(String name, String layout) {
+    public static Map fromLayout(String name, String layout, Random random) {
         /* Konversi jadi array 1D dengan tiap entri string */
         String[] lines = layout.trim().split("\n");
         int height = lines.length;
@@ -108,6 +129,7 @@ public class Map {
         map.tiles = new TileType[height][width];
         map.name = name;
         map.layout = layout;
+        map.random = random;
 
         for (int row = 0; row < height; row++) {
             String line = lines[row].replaceAll("\\s+", "");
@@ -138,8 +160,58 @@ public class Map {
             }
         }
 
+        map.fillPowerUps(random);
+
         /* Player dan enemy dibuat oleh Game, bukan Map */
         return map;
+    }
+
+    /**
+     * Isi Power-Up ke Destructible Block (F04.2.2.3, F06.3).
+     * <p>
+     * Setiap Destructible Block diundi dengan {@link PowerUpFactory#randomDrop}. Jika setelah itu
+     * belum ada satu pun Remote Detonator (baik dari simbol 'r' maupun isi block), satu
+     * Destructible Block yang bisa dijangkau Player dipilih acak dan isinya diganti
+     * Remote Detonator (F06.3.9). Jika tidak ada block yang memenuhi, map dibiarkan apa adanya.
+     */
+    private void fillPowerUps(Random random) {
+        for (Block block : blocks) {
+            if (block.getType() == BlockType.DESTRUCTIBLE) {
+                block.setContainedPowerUp(PowerUpFactory.randomDrop(random, block.getPosition()));
+            }
+        }
+
+        if (hasRemoteDetonator() || playerSpawn == null) {
+            /* playerSpawn null berarti layout tidak valid, validate() yang akan melaporkannya */
+            return;
+        }
+
+        Set<Position> reachable = reachableFrom(playerSpawn);
+        List<Block> candidates = new ArrayList<>();
+        for (Block block : blocks) {
+            if (block.getType() == BlockType.DESTRUCTIBLE && reachable.contains(block.getPosition())) {
+                candidates.add(block);
+            }
+        }
+        if (!candidates.isEmpty()) {
+            Block chosen = candidates.get(random.nextInt(candidates.size()));
+            chosen.setContainedPowerUp(
+                    PowerUpFactory.create(PowerUpType.REMOTE_DETONATOR, chosen.getPosition()));
+        }
+    }
+
+    /** @return true jika ada Remote Detonator dari simbol layout atau di dalam block */
+    private boolean hasRemoteDetonator() {
+        if (initialPowerUps.containsValue(PowerUpType.REMOTE_DETONATOR)) {
+            return true;
+        }
+        for (Block block : blocks) {
+            PowerUp inside = block.getContainedPowerUp();
+            if (inside != null && inside.getType() == PowerUpType.REMOTE_DETONATOR) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void separate(char c, Position pos, Map map, TileType tile) {
@@ -183,6 +255,10 @@ public class Map {
      *   <li>Semua titik spawn dan Exit berada di tile yang bisa dilalui dan tidak saling menempati.</li>
      *   <li>Ada jalur dari Player ke Boss dan dari Player ke Exit (dicek dengan BFS,
      *       lihat {@code reachableFrom}).</li>
+     *   <li>Ada minimal satu Remote Detonator (F06.3.9), dari simbol 'r' atau di dalam
+     *       Destructible Block. Saat dibuat dari layout, block yang bisa dijangkau Player
+     *       sudah diisi otomatis, jadi aturan ini hanya gagal jika layout tidak punya 'r'
+     *       dan tidak ada Destructible Block yang bisa dijangkau Player.</li>
      * </ol>
      * Semua kesalahan dikumpulkan dulu, lalu dilempar sekaligus.
      *
@@ -239,6 +315,13 @@ public class Map {
                 errors.add("Tidak ada jalur dari Player " + describe(players.get(0))
                         + " ke Exit " + describe(exits.get(0)));
             }
+        }
+
+        /* 5. Remote Detonator (F06.3.9) */
+        if (!hasRemoteDetonator()) {
+            errors.add("Harus ada minimal satu Remote Detonator: tambahkan simbol '"
+                    + PowerUpType.REMOTE_DETONATOR.powerUpToChar()
+                    + "' atau Destructible Block yang bisa dijangkau Player");
         }
 
         if (!errors.isEmpty()) {
@@ -336,6 +419,10 @@ public class Map {
      * Dipakai saat restart: block yang sudah dihancurkan (dihapus dari {@link #getBlocks()})
      * muncul kembali, tile yang berubah dikembalikan, dan objek Map lama tidak disentuh.
      * Validasi tidak diulang karena layout yang sama sudah lolos parsing sebelumnya.
+     * <p>
+     * Isi Power-Up di block diundi ulang memakai sumber acak yang sama dengan Map ini,
+     * sehingga isinya bisa berbeda dari sebelumnya, tetapi tetap ada minimal satu
+     * Remote Detonator.
      *
      * @return Map baru yang tidak berbagi state dengan Map ini
      * @throws IllegalStateException jika Map ini tidak dibuat lewat {@link #fromLayout(String, String)}
@@ -344,7 +431,23 @@ public class Map {
         if (layout == null) {
             throw new IllegalStateException("Map tidak punya layout asli, tidak bisa dibuat ulang");
         }
-        return fromLayout(name, layout);
+        return fromLayout(name, layout, random);
+    }
+
+    /**
+     * Ubah Power-Up awal dari simbol layout ({@link #getInitialPowerUps()}) menjadi objek
+     * {@link PowerUp} lewat {@link PowerUpFactory}.
+     * <p>
+     * Setiap pemanggilan membuat objek baru, jadi aman dipanggil lagi saat restart.
+     *
+     * @return daftar Power-Up baru yang aktif, urut sesuai pembacaan layout
+     */
+    public List<PowerUp> createInitialPowerUps() {
+        List<PowerUp> result = new ArrayList<>();
+        for (java.util.Map.Entry<Position, PowerUpType> entry : initialPowerUps.entrySet()) {
+            result.add(PowerUpFactory.create(entry.getValue(), entry.getKey()));
+        }
+        return result;
     }
 
     /** @return nama map (baris pertama file map), atau {@code null} jika tidak dibuat dari layout */
