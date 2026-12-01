@@ -101,6 +101,7 @@ public class GameLoop implements Runnable {
             }
         }
         game.getBombs().removeIf(b -> !b.isActive());
+        game.markDirty();
 
         for (Explosion explosion: game.getExplosions()) {
             explosion.update(dt);
@@ -120,6 +121,7 @@ public class GameLoop implements Runnable {
             checker.resolveCollisions(player, player.getPosition());
         }
         game.getPowerUps().removeIf(p -> !p.isActive());
+        game.markDirty();
         checkGameEnd();
     }
 

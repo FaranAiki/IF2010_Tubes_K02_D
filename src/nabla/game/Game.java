@@ -17,6 +17,7 @@ import nabla.type.GameState;
 import nabla.util.Position;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -39,6 +40,7 @@ public class Game {
     private double timer;
     private GameState gameState = GameState.MENU;
     private CollisionChecker collisionChecker;
+    private final AtomicLong stateVersion = new AtomicLong(1);
 
     public Game() {
     }
@@ -83,6 +85,10 @@ public class Game {
         return collisionChecker;
     }
 
+    public long getStateVersion() { return stateVersion.get(); }
+
+    public void markDirty() { stateVersion.incrementAndGet(); }
+
     public Player getPlayer() { return player; }
     public Map getCurrentMap() { return currentMap; }
     public BossEnemy getBoss() { return boss; }
@@ -92,11 +98,11 @@ public class Game {
     public List<Explosion> getExplosions() { return explosions; }
     public List<PowerUp> getPowerUps() { return powerUps; }
     public int getScore() { return score; }
-    public void setScore(int s) { this.score = s; }
+    public void setScore(int s) { this.score = s; markDirty(); }
     public double getTimer() { return timer; }
     public void setTimer(double t) { this.timer = t; }
     public GameState getGameState() { return gameState; }
-    public void setGameState(GameState s) { this.gameState = s; }
+    public void setGameState(GameState s) { this.gameState = s; markDirty(); }
 
     public boolean isPlaying() {
         return gameState == GameState.PLAYING;

@@ -49,19 +49,24 @@ public abstract class AbstractRenderer implements IRenderer {
         return game;
     }
 
+    private volatile long lastRenderedVersion = -1;
+
     /* TODO: keknya ini ngga bagus kalau buat nambah scene */
     private void renderLoop() {
         while (running) {
-            GameState state = game.getGameState();
-            switch (state) {
-                case MENU -> renderMenu();
-                case HOW_TO_PLAY -> renderHowToPlay();
-                case PAUSED -> renderPaused();
-                case WIN, LOSE -> {
-                    renderGameOver(state);
-                    renderGameOverOptions();
+            if (game.getStateVersion() != lastRenderedVersion) {
+                lastRenderedVersion = game.getStateVersion();
+                GameState state = game.getGameState();
+                switch (state) {
+                    case MENU -> renderMenu();
+                    case HOW_TO_PLAY -> renderHowToPlay();
+                    case PAUSED -> renderPaused();
+                    case WIN, LOSE -> {
+                        renderGameOver(state);
+                        renderGameOverOptions();
+                    }
+                    default -> renderGame(game);
                 }
-                default -> renderGame(game);
             }
             sleepFrame();
         }

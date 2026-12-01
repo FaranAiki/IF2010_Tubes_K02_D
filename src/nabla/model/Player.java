@@ -46,16 +46,16 @@ public class Player extends Entity implements ICanUseBomb {
      * Logika pergerakan (stepping + ice slide) berada di CollisionChecker
      * supaya aturan tile tidak terikat pada Player.
      */
-    public boolean move(Direction dir, CollisionChecker checker) {
-        this.direction = dir;
-        if (checker == null) return false;
-        Position newPos = checker.moveWithSlide(this, dir);
-        if (newPos == null || !newPos.equals(position)) {
-            return false;
-        }
-        position = newPos;
-        return true;
-    }
+     public boolean move(Direction dir, CollisionChecker checker) {
+         this.direction = dir;
+         if (checker == null) return false;
+         Position newPos = checker.moveWithSlide(this, dir);
+         if (newPos == null || newPos.equals(position)) {
+             return false;
+         }
+         position = newPos;
+         return true;
+     }
 
     public boolean placeBomb() {
         return bombInventory.tryPlace();
