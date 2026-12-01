@@ -1,58 +1,118 @@
 package nabla.ui.javafx;
 
-import nabla.ui.AbstractRenderer;
+import javafx.application.Platform;
+import javafx.scene.Scene;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.layout.StackPane;
+import javafx.scene.paint.Color;
+import javafx.stage.Stage;
+import nabla.ui.IRenderer;
 import nabla.game.Game;
 import nabla.type.GameState;
+import nabla.util.Position;
 
-/**
- * JavaFX Renderer -- tampilan GUI JavaFX (placeholder).
- * <p>
- * Implementasi IRenderer untuk JavaFX. Semua method masih stub dan
- * akan diisi sesuai kebutuhan UI JavaFX nantinya.
- */
-public class JavaFXRenderer extends AbstractRenderer {
+public class JavaFXRenderer implements IRenderer {
+    private final Game game;
+    private volatile boolean running = false;
+    private Stage stage;
+    private Canvas canvas;
+    private Scene scene;
+    private javafx.animation.AnimationTimer timer;
 
     public JavaFXRenderer(Game game) {
-        super(game);
+        this.game = game;
+    }
+
+    @Override
+    public void start() {
+        if (running) return;
+        running = true;
+        Platform.startup(() -> {
+            stage = new Stage();
+            canvas = new Canvas(800, 600);
+            StackPane root = new StackPane(canvas);
+            scene = new Scene(root, 800, 600);
+            JavaFXSceneHolder.setScene(scene);
+            stage.setScene(scene);
+            stage.setTitle("Nangor Blast");
+            stage.show();
+            timer = new javafx.animation.AnimationTimer() {
+                @Override
+                public void handle(long now) {
+                    renderFrame();
+                }
+            };
+            timer.start();
+        });
+    }
+
+    // TODO change this
+    private void renderFrame() {
+        if (canvas == null) return;
+        GraphicsContext g = canvas.getGraphicsContext2D();
+        g.setFill(Color.BLACK);
+        g.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
+        GameState state = game.getGameState();
+        g.setFill(Color.WHITE);
+        g.fillText("State: " + state, 20, 20);
+        // draw player position if available
+        try {
+            Position p = game.getPlayer().getPosition();
+            g.setFill(Color.LIMEGREEN);
+            g.fillOval(p.getCol() * 40, p.getRow() * 40, 30, 30);
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void stop() {
+        running = false;
+        Platform.runLater(() -> {
+            if (timer != null) timer.stop();
+            if (stage != null) stage.close();
+        });
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    @Override
+    public Game getGame() {
+        return game;
     }
 
     @Override
     public void renderMenu() {
-        // TODO: JavaFX menu scene
     }
 
     @Override
     public void renderHowToPlay() {
-        // TODO: JavaFX how-to-play scene
     }
 
     @Override
     public void renderGame(Game game) {
-        // TODO: JavaFX game scene
     }
 
     @Override
     public void renderGameOver(GameState state) {
-        // TODO: JavaFX game over scene
-    }
-
-    @Override
-    public void renderInvalidChoice() {
-        // TODO: JavaFX pesan pilihan tidak valid
-    }
-
-    @Override
-    public void renderPaused() {
-        // TODO: JavaFX layar pause
     }
 
     @Override
     public void renderGameOverOptions() {
-        // TODO: JavaFX opsi setelah game over
+    }
+
+    @Override
+    public void renderPaused() {
+    }
+
+    @Override
+    public void renderInvalidChoice() {
     }
 
     @Override
     public void renderExitMessage() {
-        // TODO: JavaFX pesan keluar
     }
 }
