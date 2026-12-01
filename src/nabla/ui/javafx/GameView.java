@@ -157,6 +157,10 @@ final class GameView {
         } else if (t < placeUntil) {
             folder = "deeper/place_bomb";
             frame = (int) ((1 - (placeUntil - t) / PLACE_TIME) * 4);
+        } else if (p.isKicking()) {
+            folder = "deeper/kick_" + dir;
+            double kickProgress = 1.0 - p.getKickTime() / (1.0 / Config.BOMB_KICK_SPEED * 2.0);
+            frame = (int) (kickProgress * 4);
         } else if (t - lastPlayerStepEnd < 0.06) {
             /* jeda kecil antar langkah supaya animasi jalan tidak reset tiap tile */
             folder = "deeper/walk_" + dir;

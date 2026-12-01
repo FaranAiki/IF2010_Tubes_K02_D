@@ -32,6 +32,10 @@ public class Player extends Entity implements ICanUseBomb {
     /* jeda antar langkah biar geraknya ikut speed (F01.2.1) */
     private double moveCooldown = 0;
 
+    /* kick animation (B02) */
+    private double kickTime = 0;
+    private Direction kickDirection = null;
+
     /* titik spawn disimpan buat respawn (F01.2.4) */
     private final Position spawnPoint;
     private boolean needRespawn = false;
@@ -201,6 +205,18 @@ public class Player extends Entity implements ICanUseBomb {
     public void setSelectedBombType(BombType type) { selectBombType(type); }
     public void setInvulnerable(boolean v) { this.invulnerable = v; }
 
+    /* kick animation (B02) */
+    public double getKickTime() { return kickTime; }
+    public Direction getKickDirection() { return kickDirection; }
+    public void setKick(Direction dir, double duration) {
+        this.kickDirection = dir;
+        this.kickTime = duration;
+    }
+    public void updateKickTime(double deltaTime) {
+        if (kickTime > 0) kickTime -= deltaTime;
+    }
+    public boolean isKicking() { return kickTime > 0; }
+
     @Override
     public void onCollide(Entity other) {
         /* Single Dispatch: TODO pertimbangkan apakah ini lebih baik or no */
@@ -222,6 +238,7 @@ public class Player extends Entity implements ICanUseBomb {
                 invulnerable = false;
             }
         }
+        updateKickTime(deltaTime);
     }
 
     @Override

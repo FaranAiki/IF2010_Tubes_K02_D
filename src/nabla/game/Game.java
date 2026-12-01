@@ -135,6 +135,8 @@ public class Game {
             Bomb bomb = getBombAt(front);
             if (bomb != null && !bomb.isMoving() && canBombMoveTo(bomb, dir)) {
                 bomb.kick(dir);
+                double kickDuration = 1.0 / Config.BOMB_KICK_SPEED * 2.0;
+                player.setKick(dir, kickDuration);
             }
         }
         return false;
