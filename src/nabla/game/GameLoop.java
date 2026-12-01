@@ -1,19 +1,23 @@
 package nabla.game;
 
 
-import nabla.game.Game;
 import nabla.model.bomb.Bomb;
 import nabla.model.bomb.Explosion;
 import nabla.model.block.Block;
-import nabla.model.Entity;
 import nabla.model.Player;
+import nabla.model.enemy.BossEnemy;
 import nabla.model.enemy.NormalEnemy;
+import nabla.model.powerup.PowerUp;
 import nabla.singleton.Config;
+import nabla.type.GameState;
+import nabla.type.TileType;
+import nabla.util.Direction;
 import nabla.util.Position;
 import nabla.model.collision.CollisionChecker;
 import nabla.model.world.Map;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -36,6 +40,9 @@ public class GameLoop implements Runnable {
     private Thread thread;
     private double accumulator = 0.0;
     private static final double FIXED_DT = Config.TARGET_DT;
+
+    /* batas rantai ledakan per tick biar ga macet (F03.2) */
+    private static final int MAX_CHAIN_PER_TICK = 50;
 
     public GameLoop(Game game) {
         this.game = game;
@@ -68,10 +75,19 @@ public class GameLoop implements Runnable {
         }
     }
 
-    private void update(double dt) {
+    /* package-private biar bisa dipanggil langsung buat testing */
+    void update(double dt) {
+        synchronized (game) {
+            updateInternal(dt);
+        }
+    }
+
+    private void updateInternal(double dt) {
+        if (game.getCurrentMap() == null) return;
+
         game.setTimer(Math.max(0, game.getTimer() - dt));
         if (game.getTimer() <= 0) {
-            game.setGameState(nabla.type.GameState.LOSE);
+            game.setGameState(GameState.LOSE);
             return;
         }
 
@@ -87,98 +103,159 @@ public class GameLoop implements Runnable {
             game.getBoss().update(dt);
         }
 
-        List<Bomb> detonated = new ArrayList<>();
+        /* B02 gerakin bomb yg ditendang dulu baru fuse */
+        updateKickedBombs(dt);
+
         for (Bomb bomb: game.getBombs()) {
             bomb.update(dt);
-            if (!bomb.isActive()) {
-                detonated.add(bomb);
-            }
         }
-        for (Bomb bomb: detonated) {
-            spawnExplosion(bomb);
-            if (bomb.getOwner() != null) {
-                bomb.getOwner().releaseBombCapacity();
-            }
-        }
-        game.getBombs().removeIf(b -> !b.isActive());
+        processDetonations();
 
         for (Explosion explosion: game.getExplosions()) {
             explosion.update(dt);
-            if (!explosion.isApplied()) {
+        }
+        /* cek ulang tiap tick karena entity bisa jalan masuk ke api selama 0.5 detik */
+        for (Explosion explosion: game.getExplosions()) {
+            if (explosion.isActive()) {
                 applyExplosion(explosion);
-                explosion.setApplied(true);
             }
         }
-        game.getExplosions().removeIf(e -> !e.isActive());
-        game.getEnemies().removeIf(e -> !e.isActive());
-
-        if (game.getBoss() != null && !game.getBoss().isActive()) {
-            game.getBoss().deactivate();
+        /* hapus yang udah ga aktif pakai Iterator (materi Collections) */
+        Iterator<Explosion> itEx = game.getExplosions().iterator();
+        while (itEx.hasNext()) {
+            if (!itEx.next().isActive()) itEx.remove();
+        }
+        Iterator<NormalEnemy> itEnemy = game.getEnemies().iterator();
+        while (itEnemy.hasNext()) {
+            if (!itEnemy.next().isActive()) itEnemy.remove();
         }
 
         if (checker != null && player != null && player.isActive()) {
             checker.resolveCollisions(player, player.getPosition());
         }
-        game.getPowerUps().removeIf(p -> !p.isActive());
+        if (player != null && player.isNeedRespawn()) {
+            game.respawnPlayer();
+        }
+        Iterator<PowerUp> itPu = game.getPowerUps().iterator();
+        while (itPu.hasNext()) {
+            if (!itPu.next().isActive()) itPu.remove();
+        }
         checkGameEnd();
     }
 
-    private void spawnExplosion(Bomb bomb) {
-        game.getExplosions().add(bomb.createExplosion());
-    }
+    /**
+     * Bomb yang udah meledak -> bikin explosion, balikin kapasitas.
+     * Ledakan bisa memicu bomb lain (chain), diulang sampai ga ada lagi
+     * tapi dibatasi MAX_CHAIN_PER_TICK.
+     */
+    private void processDetonations() {
+        int count = 0;
+        boolean adaYangMeledak = true;
+        while (adaYangMeledak && count < MAX_CHAIN_PER_TICK) {
+            adaYangMeledak = false;
+            List<Bomb> detonated = new ArrayList<>();
+            for (Bomb bomb: game.getBombs()) {
+                if (bomb.isActive() && bomb.isTriggered()) {
+                    /* langsung ledakin tanpa nunggu tick berikutnya */
+                    bomb.update(0);
+                }
+                if (!bomb.isActive()) {
+                    detonated.add(bomb);
+                }
+            }
+            game.getBombs().removeAll(detonated);
 
-    private void applyExplosion(Explosion explosion) {
-        Position center = explosion.getPosition();
-        int range = explosion.getBlastRange();
-        List<Position> affected = collectExplosionTiles(center, range);
-        int damage = explosion.getDamage();
-
-        for (NormalEnemy enemy: game.getEnemies()) {
-            if (!enemy.isActive()) {
-                game.getEnemies().remove(enemy);
-            } else {
-                enemy.applyExplosion(damage, affected);
+            for (Bomb bomb: detonated) {
+                if (!bomb.hasExploded()) continue; /* jaga2 aja */
+                spawnExplosion(bomb);
+                if (bomb.getOwner() != null) {
+                    bomb.getOwner().releaseBombCapacity();
+                }
+                adaYangMeledak = true;
+                count++;
             }
         }
-        if (game.getBoss() != null && game.getBoss().isActive()) {
-            game.getBoss().applyExplosion(damage, affected);
+    }
+
+    private void spawnExplosion(Bomb bomb) {
+        Explosion explosion = bomb.createExplosion();
+        explosion.setTiles(collectExplosionTiles(explosion.getPosition(), explosion.getBlastRange()));
+        /* block yang kena di ujung ledakan dihancurin sekali aja */
+        for (Block block: collectHitBlocks(explosion.getPosition(), explosion.getBlastRange())) {
+            if (block.isDestructibleByBombType(explosion.getBombType())) {
+                destroyBlock(block);
+            }
         }
-        for (Bomb bomb: game.getBombs()) {
-            for (Position p : affected) {
-                if (bomb.isActive() && bomb.getPosition().isSameTile(p)) {
-                    bomb.trigger();
+        explosion.setApplied(true);
+        game.getExplosions().add(explosion);
+        /* langsung kena di tick yg sama */
+        applyExplosion(explosion);
+    }
+
+    /**
+     * Kena-in semua yang ada di area ledakan (F03.2).
+     * Tiap entity cuma kena 1x per explosion.
+     */
+    private void applyExplosion(Explosion explosion) {
+        List<Position> affected = explosion.getTiles();
+        int damage = explosion.getDamage();
+
+        Player player = game.getPlayer();
+        if (player != null && player.isActive() && !explosion.wasHit(player)
+                && explosion.covers(player.getPosition())) {
+            /* kalau lagi invulnerable ga dihitung kena */
+            if (!player.isInvulnerable()) {
+                explosion.markHit(player);
+                player.applyExplosion(damage, affected);
+            }
+        }
+
+        for (NormalEnemy enemy: game.getEnemies()) {
+            if (!enemy.isActive() || explosion.wasHit(enemy)) continue;
+            if (explosion.covers(enemy.getPosition())) {
+                explosion.markHit(enemy);
+                enemy.applyExplosion(damage, affected);
+                if (!enemy.isActive()) {
+                    game.addScore(enemy.getScoreValue());
                 }
             }
         }
 
-        Map map = game.getCurrentMap();
-        for (Position p: affected) {
-            Block block = map.getBlockAt(p);
-            if (block != null && block.isDestructibleByExplosion()) {
-                block.destroy();
-                map.removeBlock(block);
+        BossEnemy boss = game.getBoss();
+        if (boss != null && boss.isActive() && !explosion.wasHit(boss)
+                && explosion.covers(boss.getPosition())) {
+            /* boss cuma kena kalau rentan, kalau ga rentan biarin dulu siapa tau nanti rentan */
+            if (boss.isVulnerable()) {
+                explosion.markHit(boss);
+                boss.applyExplosion(damage, affected);
+            }
+        }
+
+        /* bomb lain yg kena langsung terpicu */
+        for (Bomb bomb: game.getBombs()) {
+            if (bomb.isActive() && explosion.covers(bomb.getPosition())) {
+                bomb.trigger();
             }
         }
     }
 
+    /**
+     * Hitung tile yang kena ledakan (F03.2).
+     * Tile block (dan bekas block yg hancur) bukan bagian area ledakan.
+     */
     private List<Position> collectExplosionTiles(Position center, int range) {
         List<Position> tiles = new ArrayList<>();
         tiles.add(center);
-        nabla.util.Direction[] dirs = nabla.util.Direction.values();
         Map map = game.getCurrentMap();
-        for (nabla.util.Direction dir : dirs) {
+
+        for (Direction dir : Direction.values()) {
             for (int i = 1; i <= range; i++) {
-                Position p = dir.deltaPosition();
-                Position target = new Position(center.getRow() + p.getRow() * i, center.getCol() + p.getCol() * i);
-                if (target.getRow() < 0 || target.getRow() >= map.getHeight()
-                        || target.getCol() < 0 || target.getCol() >= map.getWidth()) {
+                Position target = new Position(center.getRow() + dir.deltaRow * i, center.getCol() + dir.deltaCol * i);
+                if (stopsExplosionAt(target)) {
                     break;
                 }
-                Block block = map.getBlockAt(target);
-                if (block != null) {
-                    if (block.stopsExplosion()) {
-                        tiles.add(target);
-                    }
+                /* semua jenis block nahan ledakan */
+                if (map.getBlockAt(target) != null) {
                     break;
                 }
                 tiles.add(target);
@@ -187,16 +264,87 @@ public class GameLoop implements Runnable {
         return tiles;
     }
 
+    /**
+     * Cari block pertama yang ketabrak ledakan di tiap arah.
+     * Yang hancur atau ngga ditentuin di spawnExplosion sesuai jenis bomb.
+     */
+    private List<Block> collectHitBlocks(Position center, int range) {
+        List<Block> hit = new ArrayList<>();
+        Map map = game.getCurrentMap();
+
+        for (Direction dir : Direction.values()) {
+            for (int i = 1; i <= range; i++) {
+                Position target = new Position(center.getRow() + dir.deltaRow * i, center.getCol() + dir.deltaCol * i);
+                if (stopsExplosionAt(target)) {
+                    break;
+                }
+                Block block = map.getBlockAt(target);
+                if (block != null) {
+                    hit.add(block);
+                    break;
+                }
+            }
+        }
+        return hit;
+    }
+
+    /* luar map atau gate tertutup (gate kebuka/water/ice lewat aja) */
+    private boolean stopsExplosionAt(Position target) {
+        Map map = game.getCurrentMap();
+        if (target.getRow() < 0 || target.getRow() >= map.getHeight()
+                || target.getCol() < 0 || target.getCol() >= map.getWidth()) {
+            return true;
+        }
+        CollisionChecker checker = game.getCollisionChecker();
+        return checker != null && checker.getTileAt(target) == TileType.GATE_CLOSED;
+    }
+
+    private void destroyBlock(Block block) {
+        Map map = game.getCurrentMap();
+        PowerUp hidden = block.getContainedPowerUp();
+        block.destroy();
+        map.removeBlock(block);
+        if (hidden != null) {
+            /* powerup muncul setelah block hancur, ga ikut kena ledakan ini */
+            game.getPowerUps().add(hidden);
+        }
+    }
+
+    /**
+     * B02 bomb yg ditendang jalan terus sampai nabrak sesuatu.
+     */
+    private void updateKickedBombs(double dt) {
+        for (Bomb bomb: game.getBombs()) {
+            if (!bomb.isActive() || !bomb.isMoving()) continue;
+            if (!bomb.advanceKick(dt)) continue;
+
+            Direction dir = bomb.getKickDirection();
+            if (game.canBombMoveTo(bomb, dir)) {
+                bomb.moveTo(dir.deltaPosition().add(bomb.getPosition()));
+                /* kalau udah ga bisa jalan lagi, berhenti */
+                if (!game.canBombMoveTo(bomb, dir)) {
+                    bomb.stopMoving();
+                }
+            } else {
+                bomb.stopMoving();
+            }
+        }
+    }
+
     private void checkGameEnd() {
-        boolean allEnemiesDead = game.getEnemies().isEmpty()
-                && (game.getBoss() == null || !game.getBoss().isActive());
-        if (allEnemiesDead && game.getPlayer().getPosition().isSameTile(game.getCurrentMap().getExit())) {
-            game.setGameState(nabla.type.GameState.WIN);
+        Player player = game.getPlayer();
+        if (player == null) return;
+
+        if (player.isDead()) {
+            game.setGameState(GameState.LOSE);
             return;
         }
 
-        if (game.getPlayer().isDead()) {
-            game.setGameState(nabla.type.GameState.LOSE);
+        boolean allEnemiesDead = game.getEnemies().isEmpty()
+                && (game.getBoss() == null || !game.getBoss().isActive());
+        Position exit = game.getCurrentMap().getExit();
+        if (allEnemiesDead && exit != null && player.getPosition().isSameTile(exit)) {
+            game.setGameState(GameState.WIN);
         }
     }
 
