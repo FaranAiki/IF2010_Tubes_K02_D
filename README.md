@@ -45,7 +45,7 @@ dan malah bisa kelupaan sedang menulis apa.
   - `game/` - state manager (Game)
   - `block/`, `bomb/`, `component/`, `enemy/`, `powerup/`, `strategy/` - subsystem model
 - `singleton/` - konfigurasi global (Config)
-- `type/` - enum/tipe (GameState, BombType, PowerUpType, BlockType, TileType, EnemyBehavior, AttackPattern)
+- `type/` - enum/tipe (GameState, BombType, PowerUpType, BlockType, TileType, EnemyBehavior)
 - `util/` - kelas pembantu (`Position`, `Direction`, `Size`)
 - `test/in/`, `test/out/` - kasus uji (input/output)
 - `Makefile` - build/run/test (di root)
