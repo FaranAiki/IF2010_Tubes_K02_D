@@ -3,8 +3,7 @@ package nabla.model;
 import nabla.model.component.BombInventory;
 import nabla.model.component.HealthStats;
 import nabla.model.collision.CollisionChecker;
-import nabla.model.enemy.BossEnemy;
-import nabla.model.enemy.NormalEnemy;
+import nabla.model.enemy.Enemy;
 import nabla.type.BombType;
 import nabla.util.Direction;
 import nabla.util.Position;
@@ -338,7 +337,9 @@ public class Player extends Entity implements ICanUseBomb {
     public void onCollide(Entity other) {
         /* Single Dispatch: TODO pertimbangkan apakah ini lebih baik or no */
         /* Explosion ga di sini lagi, udah diurus GameLoop pakai tile ledakan */
-        if (other instanceof NormalEnemy || other instanceof BossEnemy) {
+        /* F05: kontak dengan enemy = -1 nyawa, kecuali enemy-nya lagi ga berbahaya (misal Mantis saat Wall Crawl) */
+        /* tiap Enemy yg mutusin sendiri lewat dealsContactDamage (materi Polymorphism) */
+        if (other instanceof Enemy enemy && enemy.dealsContactDamage()) {
             takeDamage();
         }
     }

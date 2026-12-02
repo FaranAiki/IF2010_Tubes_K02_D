@@ -38,6 +38,8 @@ import java.util.List;
  */
 public class GameLoop implements Runnable {
     private final Game game;
+    /* thread paralel untuk Normal Enemy dan Boss (F09.3, F05) */
+    private final EnemyLoop enemyLoop;
     private volatile boolean running = false;
     private Thread thread;
     private double accumulator = 0.0;
@@ -48,6 +50,7 @@ public class GameLoop implements Runnable {
 
     public GameLoop(Game game) {
         this.game = game;
+        this.enemyLoop = new EnemyLoop(game);
     }
 
     @Override
@@ -122,12 +125,7 @@ public class GameLoop implements Runnable {
                 }
             }
         }
-        for (NormalEnemy enemy: game.getEnemies()) {
-            enemy.updateEnemy(dt, player, checker);
-        }
-        if (game.getBoss() != null) {
-            game.getBoss().update(dt);
-        }
+        /* gerak Normal Enemy dan serangan Boss diurus thread EnemyLoop (F09.3) */
 
         /* B02 gerakin bomb yg ditendang dulu baru fuse */
         updateKickedBombs(dt);
@@ -261,6 +259,11 @@ public class GameLoop implements Runnable {
             if (boss.isVulnerable()) {
                 explosion.markHit(boss);
                 boss.applyExplosion(damage, affected);
+                emit(SoundEvent.ENEMY_HIT);
+                if (!boss.isActive()) {
+                    /* F08: skor boss saat dikalahkan */
+                    game.addScore(boss.getScoreValue());
+                }
             }
         }
 
@@ -397,10 +400,12 @@ public class GameLoop implements Runnable {
         thread = new Thread(this, "GameLoop");
         // TODO tambahin Thread input line dan Renderer
         thread.start();
+        enemyLoop.start();
     }
 
     public void stop() {
         running = false;
+        enemyLoop.stop();
         if (thread != null) {
             thread.interrupt();
             try {
