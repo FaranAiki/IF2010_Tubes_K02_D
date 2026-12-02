@@ -13,6 +13,7 @@ import nabla.model.block.ReinforcedBlock;
 import nabla.model.bomb.Bomb;
 import nabla.model.bomb.Explosion;
 import nabla.model.enemy.BossEnemy;
+import nabla.model.enemy.Hatchling;
 import nabla.model.enemy.NormalEnemy;
 import nabla.model.powerup.PowerUp;
 import nabla.model.world.Map;
@@ -110,20 +111,31 @@ final class GameView {
                 drawExplosion(g, e, ox, oy, cell);
             }
 
+            BossEnemy boss = game.getBoss();
+            if (boss != null && boss.isActive()) {
+                /* tile yg bakal kena ditandai selama warning (F05.3.1) */
+                Image warn = SpriteBank.frame("effect/warning_tile", (int) (t * 8));
+                for (Position p: boss.getWarningTiles()) {
+                    put(g, warn, ox, oy, cell, p.getRow(), p.getCol());
+                }
+                Image hit = SpriteBank.frame("effect/boss_shockwave", (int) (t * 12));
+                g.setFill(Color.rgb(239, 125, 87, 0.45));
+                for (Position p: boss.getActiveAttackTiles()) {
+                    g.fillRect(Math.round(ox + p.getCol() * cell), Math.round(oy + p.getRow() * cell), cell, cell);
+                    put(g, hit, ox, oy, cell, p.getRow(), p.getCol());
+                }
+            }
+
             for (NormalEnemy e: game.getEnemies()) {
                 if (!e.isActive()) continue;
                 double step = e.getSpeed() > 0 ? Math.min(0.5, 0.35 / e.getSpeed()) : 0.35;
                 double[] v = visual(e, e.getPosition(), step, t);
-                String folder = e.getBehavior() == EnemyBehavior.CHASE
-                        ? "enemy/normal/enemy_chase_aggro" : "enemy/normal/enemy_patrol";
-                put(g, SpriteBank.frame(folder, (int) (t * ENEMY_FPS)), ox, oy, cell, v[0], v[1]);
+                put(g, SpriteBank.frame(enemyFolder(e), (int) (t * ENEMY_FPS)), ox, oy, cell, v[0], v[1]);
             }
 
-            BossEnemy boss = game.getBoss();
             if (boss != null && boss.isActive()) {
-                double[] v = visual(boss, boss.getPosition(), 0.4, t);
-                String folder = "enemy/boss/boss_draco/" + (boss.isVulnerable() ? "vulnerable" : "idle");
-                put(g, SpriteBank.frame(folder, (int) (t * IDLE_FPS)), ox, oy, cell, v[0], v[1]);
+                double[] v = visual(boss, boss.getPosition(), 0.2, t);
+                put(g, SpriteBank.frame(bossFolder(boss), (int) (t * IDLE_FPS)), ox, oy, cell, v[0], v[1]);
             }
 
             Player player = game.getPlayer();
@@ -315,6 +327,17 @@ final class GameView {
         String clock = String.format("%d:%02d", time / 60, time % 60);
         g.setFill(time <= 30 ? Color.web("#ef7d57") : Color.web("#94b0c2"));
         g.fillText(clock, w / 2 - clock.length() * 7, 30);
+
+        /* F05: health dan fase boss */
+        BossEnemy boss = game.getBoss();
+        if (boss != null && boss.isActive()) {
+            String bossInfo = boss.getName().toUpperCase(java.util.Locale.ROOT) + " "
+                    + boss.getHealth().getCurrent() + "/" + boss.getHealth().getMax()
+                    + " F" + boss.getCurrentPhase();
+            g.setFont(font.apply(12.0));
+            g.setFill(boss.isVulnerable() ? Color.web("#a7f070") : Color.web("#b13e53"));
+            g.fillText(bossInfo, w / 2 + 70, 30);
+        }
     }
 
     private double hudStat(GraphicsContext g, Image icon, String text, double x, double y) {
@@ -338,6 +361,24 @@ final class GameView {
             case REMOTE -> "remote_bomb";
             default -> "normal_bomb";
         };
+    }
+
+    /** Sprite Normal Enemy: Hatchling, chase (patrol/aggro), atau patrol. */
+    private static String enemyFolder(NormalEnemy e) {
+        if (e instanceof Hatchling) return "enemy/normal/enemy_hatchling";
+        if (e.getBehavior() == EnemyBehavior.CHASE) {
+            return e.isChasing() ? "enemy/normal/enemy_chase_aggro" : "enemy/normal/enemy_chase_patrol";
+        }
+        return "enemy/normal/enemy_patrol";
+    }
+
+    /** Sprite boss: folder per nama boss, animasi attack/vulnerable/idle sesuai state. */
+    private static String bossFolder(BossEnemy boss) {
+        String anim;
+        if (boss.isVulnerable()) anim = "vulnerable";
+        else if (boss.getState() == BossEnemy.State.WARNING || boss.getState() == BossEnemy.State.ACTIVE) anim = "attack";
+        else anim = "idle";
+        return "enemy/boss/boss_" + boss.getName().toLowerCase(java.util.Locale.ROOT) + "/" + anim;
     }
 
     private static String powerUpFolder(PowerUp p) {
