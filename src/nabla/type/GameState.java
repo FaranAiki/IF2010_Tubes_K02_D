@@ -14,6 +14,8 @@ public enum GameState {
     PAUSED,
     /** How to play. */
     HOW_TO_PLAY,
+    /** Pilih map sebelum bermain. */
+    MAP_SELECT,
     /** Map maker (editor peta). */
     MAP_MAKER,
     /** Pemenang. */

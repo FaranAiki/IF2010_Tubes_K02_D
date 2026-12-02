@@ -21,6 +21,10 @@ public class SwingController extends AbstractController {
         setGameState(GameState.MENU);
     }
 
+    public void handleMapSelect() {
+        setGameState(GameState.MENU);
+    }
+
     public void handlePlaying() {
     }
 

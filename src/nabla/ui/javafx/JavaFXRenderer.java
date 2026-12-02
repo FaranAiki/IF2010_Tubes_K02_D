@@ -65,7 +65,11 @@ public class JavaFXRenderer implements IRenderer {
 
     private Node menuPane;
     private Node howToPane;
+    private Node mapSelectPane;
     private Node mapMakerPane;
+    private Path selectedMapPath;
+    private Label currentMapLabel;
+    private VBox mapSelectList;
     private Node pausePane;
     private VBox gameOverPane;
     private Label gameOverTitle;
@@ -89,11 +93,12 @@ public class JavaFXRenderer implements IRenderer {
 
             menuPane = buildMenu();
             howToPane = buildHowToPlay();
+            mapSelectPane = buildMapSelect();
             mapMakerPane = mapEditor.getPane();
             pausePane = buildPause();
             gameOverPane = buildGameOver();
 
-            StackPane root = new StackPane(canvas, menuPane, howToPane, mapMakerPane, pausePane, gameOverPane);
+            StackPane root = new StackPane(canvas, menuPane, howToPane, mapSelectPane, mapMakerPane, pausePane, gameOverPane);
             root.setStyle(BG);
             Scene scene = new Scene(root, WIDTH, HEIGHT);
             JavaFXSceneHolder.setScene(scene);
@@ -148,6 +153,7 @@ public class JavaFXRenderer implements IRenderer {
     private void showScreen(GameState state) {
         menuPane.setVisible(state == GameState.MENU);
         howToPane.setVisible(state == GameState.HOW_TO_PLAY);
+        mapSelectPane.setVisible(state == GameState.MAP_SELECT);
         mapMakerPane.setVisible(state == GameState.MAP_MAKER);
         pausePane.setVisible(state == GameState.PAUSED);
         boolean over = state == GameState.WIN || state == GameState.LOSE;
@@ -156,6 +162,8 @@ public class JavaFXRenderer implements IRenderer {
             gameOverTitle.setText(state == GameState.WIN ? "YOU WIN!" : "GAME OVER");
             gameOverTitle.setTextFill(state == GameState.WIN ? Color.web("#7CFFB2") : Color.web("#FF6B6B"));
         }
+        if (state == GameState.MAP_SELECT) refreshMapButtons();
+        if (state == GameState.MENU) updateCurrentMapLabel();
         canvas.setVisible(state == GameState.PLAYING || state == GameState.PAUSED || over);
         canvas.getParent().requestFocus();
     }
@@ -168,8 +176,17 @@ public class JavaFXRenderer implements IRenderer {
 
         menuStrip = new Canvas(560, 64);
 
+        ensureSelectedMap();
+
+        currentMapLabel = whiteLabel("");
+        currentMapLabel.setFont(pixel(9));
+        currentMapLabel.setTextFill(Color.web(C_ACCENT));
+        updateCurrentMapLabel();
+
         Button play = menuButton("Play", "btnPlay");
-        play.setOnAction(e -> { playSelectSound(); startDefaultGame(); });
+        play.setOnAction(e -> { playSelectSound(); startSelectedMap(); });
+        Button chooseMap = menuButton("Choose Map", "btnChooseMap");
+        chooseMap.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MAP_SELECT); });
         Button how = menuButton("How to Play", "btnHowToPlay");
         how.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.HOW_TO_PLAY); });
         Button maker = menuButton("Map Maker", "btnMapMaker");
@@ -181,17 +198,115 @@ public class JavaFXRenderer implements IRenderer {
         credit.setFont(pixel(8));
         credit.setTextFill(Color.web(C_DIM));
 
-        VBox box = new VBox(14, title, menuStrip, spacer(12), play, how, maker, exit, spacer(24), credit);
+        VBox box = new VBox(14, title, menuStrip, spacer(8), play, currentMapLabel, chooseMap, maker, how, exit, spacer(12), credit);
         box.setAlignment(Pos.CENTER);
         box.setStyle(BG);
         return box;
     }
 
-    private void startDefaultGame() {
+    private Node buildMapSelect() {
+        Label title = heading("Choose Map");
+
+        mapSelectList = new VBox(12);
+        mapSelectList.setAlignment(Pos.CENTER);
+        rebuildMapSelectList();
+        refreshMapButtons();
+
+        Button back = menuButton("Back", "btnMapSelectBack");
+        back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
+
+        VBox box = new VBox(20, title, mapSelectList, back);
+        box.setAlignment(Pos.CENTER);
+        box.setStyle(BG);
+        box.setVisible(false);
+        return box;
+    }
+
+    private void rebuildMapSelectList() {
+        if (mapSelectList == null) return;
+        mapSelectList.getChildren().clear();
+        var files = MapLoader.listMapFiles();
+        if (files.isEmpty()) {
+            mapSelectList.getChildren().add(whiteLabel("No maps found in map/"));
+            return;
+        }
+        for (Path path : files) {
+            String label = mapDisplayName(path);
+            Button b = menuButton(label, "btnMap-" + path.getFileName());
+            b.setOnAction(e -> {
+                playSelectSound();
+                selectedMapPath = path;
+                refreshMapButtons();
+                updateCurrentMapLabel();
+            });
+            mapSelectList.getChildren().add(b);
+        }
+    }
+
+    private void ensureSelectedMap() {
+        var files = MapLoader.listMapFiles();
+        if (files.isEmpty()) {
+            selectedMapPath = null;
+            return;
+        }
+        if (selectedMapPath != null) {
+            boolean exists = files.stream().anyMatch(p -> p.equals(selectedMapPath));
+            if (exists) return;
+        }
+        selectedMapPath = files.stream()
+                .filter(f -> f.getFileName().toString().equalsIgnoreCase("white_glacier.conf"))
+                .findFirst()
+                .orElse(files.get(0));
+    }
+
+    private void updateCurrentMapLabel() {
+        if (currentMapLabel == null) return;
+        ensureSelectedMap();
+        String name = selectedMapPath == null ? "DEFAULT" : mapDisplayName(selectedMapPath).toUpperCase();
+        currentMapLabel.setText("MAP: " + name);
+    }
+
+    private void startSelectedMap() {
+        ensureSelectedMap();
         try {
-            mapLoader.loadDefaultMap(game);
+            if (selectedMapPath != null) {
+                mapLoader.loadMap(game, selectedMapPath);
+            } else {
+                mapLoader.loadDefaultMap(game);
+            }
         } catch (RuntimeException ex) {
             System.err.println("Gagal memuat map: " + ex.getMessage());
+        }
+    }
+
+    private void refreshMapButtons() {
+        if (mapSelectList == null) return;
+        ensureSelectedMap();
+        for (Node n : mapSelectList.getChildren()) {
+            if (!(n instanceof Button b)) continue;
+            String id = b.getId();
+            boolean selected = selectedMapPath != null && id != null
+                    && id.equals("btnMap-" + selectedMapPath.getFileName());
+            String base = "-fx-text-fill: " + C_FG + "; -fx-background-color: " + C_BG + "; -fx-background-radius: 0;"
+                    + "-fx-border-color: " + (selected ? C_ACCENT : C_FG) + "; -fx-border-width: 4; -fx-cursor: hand;" + HARD_SHADOW;
+            String hover = "-fx-text-fill: " + C_BG + "; -fx-background-color: " + C_ACCENT + "; -fx-background-radius: 0;"
+                    + "-fx-border-color: " + C_ACCENT + "; -fx-border-width: 4; -fx-cursor: hand;" + HARD_SHADOW;
+            b.setStyle(selected ? hover : base);
+            b.setOnMouseEntered(e -> b.setStyle(hover));
+            b.setOnMouseExited(e -> b.setStyle(selected ? hover : base));
+        }
+    }
+
+    private static String mapDisplayName(Path path) {
+        try {
+            String first = Files.readAllLines(path).stream()
+                    .filter(s -> !s.isBlank())
+                    .findFirst()
+                    .orElse(path.getFileName().toString());
+            return first.startsWith("\uFEFF") ? first.substring(1) : first;
+        } catch (Exception e) {
+            String name = path.getFileName().toString();
+            return name.endsWith(".conf") ? name.substring(0, name.length() - 5) : name;
         }
     }
 
@@ -277,9 +392,9 @@ public class JavaFXRenderer implements IRenderer {
         Button b = new Button(text);
         b.setId(id);
         b.setText(text.toUpperCase());
-        b.setPrefWidth(300);
+        b.setPrefWidth(360);
         b.setPrefHeight(48);
-        b.setFont(pixel(14));
+        b.setFont(pixel(13));
         String base = "-fx-text-fill: " + C_FG + "; -fx-background-color: " + C_BG + "; -fx-background-radius: 0;"
                 + "-fx-border-color: " + C_FG + "; -fx-border-width: 4; -fx-cursor: hand;" + HARD_SHADOW;
         String hover = "-fx-text-fill: " + C_BG + "; -fx-background-color: " + C_ACCENT + "; -fx-background-radius: 0;"

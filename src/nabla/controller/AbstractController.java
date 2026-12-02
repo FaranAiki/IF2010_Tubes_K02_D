@@ -56,6 +56,8 @@ public abstract class AbstractController implements IController {
             switch (state) {
                 case MENU -> handleMenu();
                 case HOW_TO_PLAY -> handleHowToPlay();
+                case MAP_SELECT -> handleMapSelect();
+                case MAP_MAKER -> handleMapMaker();
                 case PLAYING -> handlePlaying();
                 case PAUSED -> handlePaused();
                 case WIN, LOSE -> handleGameOver(state);
@@ -76,6 +78,12 @@ public abstract class AbstractController implements IController {
     }
 
     protected void onStart() {
+    }
+
+    public void handleMapSelect() {
+    }
+
+    public void handleMapMaker() {
     }
 
     protected void sleepFrame() {

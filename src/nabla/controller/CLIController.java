@@ -25,6 +25,9 @@ public class CLIController extends AbstractController {
     public void handleHowToPlay() {
     }
 
+    public void handleMapSelect() {
+    }
+
     public void handlePlaying() {
     }
 

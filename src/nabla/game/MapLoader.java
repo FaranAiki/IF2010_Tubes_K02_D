@@ -23,6 +23,8 @@ import java.util.List;
 public class MapLoader {
     /** Lokasi file map bawaan, relatif terhadap direktori kerja. */
     public static final Path DEFAULT_MAP_FILE = Path.of("config", "map.conf");
+    /** Direktori berisi file-file map yang bisa dipilih pemain. */
+    public static final Path MAP_DIRECTORY = Path.of("map");
 
     /**
      * Muat map bawaan dari {@link #DEFAULT_MAP_FILE}, validasi, lalu mulai game.
@@ -43,6 +45,35 @@ public class MapLoader {
         Map map = Map.fromLayout(name, layout);
         map.validate();
         game.initialize(map);
+    }
+
+    /**
+     * Muat map dari file path, validasi, lalu mulai game.
+     *
+     * @throws InvalidMapException jika file tidak bisa dibaca atau map tidak valid
+     */
+    public void loadMap(Game game, Path path) {
+        game.initialize(loadFromFile(path));
+    }
+
+    /**
+     * Daftar semua file map (*.conf) di {@link #MAP_DIRECTORY}, terurut berdasarkan nama file.
+     *
+     * @return daftar path map; kosong jika direktori tidak ada atau tidak bisa dibaca
+     */
+    public static List<Path> listMapFiles() {
+        if (!Files.isDirectory(MAP_DIRECTORY)) {
+            return List.of();
+        }
+        try (var stream = Files.list(MAP_DIRECTORY)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".conf"))
+                    .sorted()
+                    .toList();
+        } catch (IOException e) {
+            return List.of();
+        }
     }
 
     /**

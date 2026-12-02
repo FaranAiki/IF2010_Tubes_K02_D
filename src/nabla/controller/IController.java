@@ -30,6 +30,8 @@ public interface IController {
 
     void handleHowToPlay();
 
+    void handleMapSelect();
+
     void handlePlaying();
 
     void handlePaused();
