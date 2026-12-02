@@ -30,6 +30,7 @@ Lebih baik anotasi sedini mungkin karena kalau sudah kelar, bisa jadi malas buat
 dan malah bisa kelupaan sedang menulis apa.
 
 ## Hierarki
+- `asset/` - kumpulan gambar dan audio yang dipakai untuk proyek ini dengan generator/ sebagai kode yang menghasilkan aset tersebut
 - `config/` - konfigurasi
 - `doc/` - dokumentasi dan milestone
 - `src/nabla/` - kode sumber (root package `nabla`)
@@ -56,7 +57,17 @@ make run    # jalankan nabla.Main (java -cp bin nabla.Main)
 make test   # bandingkan test/in/*.txt dengan test/out/*.txt
 make clean  # hapus bin/
 ```
-> `java Main` tidak bisa karena kelas ada di package `nabla`; gunakan `java -cp bin nabla.Main` atau `make run`.
+## JavaFX (Arch Linux)
+Install OpenJFX and use Java 21/27:
+```bash
+sudo pacman -S java-openjfx
+# or: yay -S javafx
+```
+Then run:
+```bash
+make run-javafx
+```
+If you see "no suitable pipeline found", ensure `java-openjfx` native libs are installed and `JAVA_HOME` points to a matching JDK.
 
 ## GUI (JavaFX) - setup
 Karena kode sumber ini sangat modular, kita bisa mengganti menjadi CLI (konsol), JavaFX, Swing, atau bahkan library gui lainnya. Jika ingin memakai JavaFX (Untuk JDK 17 ke atas, JavaFX dipisah dari JDK), gunakan (untuk Arch Linux, untuk Windows nanti)
@@ -64,7 +75,7 @@ Karena kode sumber ini sangat modular, kita bisa mengganti menjadi CLI (konsol),
 1. **Install (Arch Linux)**
    ```bash
    # Tidak ada di repo Arch yang community, jadi pakai yay
-   sudo yay -S java-openjfx
+   yay -S java-openjfx
    ```
 2. **Cari path library JavaFX**
    ```bash

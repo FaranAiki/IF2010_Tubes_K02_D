@@ -31,8 +31,9 @@ public abstract class Entity implements ICollidable<Entity>, IUpdatable {
 
     public abstract void update(double deltaTime);
 
-    public void applyExplosion(int damage, List<Position> affectedTiles) {
+    public boolean applyExplosion(int damage, List<Position> affectedTiles) {
         /* default: tidak ada reaksi terhadap ledakan */
+        return false;
     }
 
     public boolean blocksMovement() { return false; }

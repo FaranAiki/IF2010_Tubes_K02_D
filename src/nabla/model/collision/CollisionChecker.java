@@ -55,6 +55,10 @@ public class CollisionChecker {
             if (entity == null || entity == mover) continue;
             if (entity.isActive() && entity.blocksMovement() && entity.getPosition() != null
                     && entity.getPosition().isSameTile(target)) {
+                /* Bomb yang sedang ditendang tidak menghalangi gerakan player. */
+                if (mover instanceof nabla.model.Player && entity instanceof nabla.model.bomb.Bomb bomb && bomb.isMoving()) {
+                    continue;
+                }
                 return false;
             }
         }

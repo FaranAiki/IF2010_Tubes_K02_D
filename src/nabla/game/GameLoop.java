@@ -9,8 +9,10 @@ import nabla.model.enemy.BossEnemy;
 import nabla.model.enemy.NormalEnemy;
 import nabla.model.powerup.PowerUp;
 import nabla.singleton.Config;
+import nabla.type.BombType;
 import nabla.type.GameState;
 import nabla.type.TileType;
+import nabla.ui.SoundEvent;
 import nabla.util.Direction;
 import nabla.util.Position;
 import nabla.model.collision.CollisionChecker;
@@ -95,6 +97,30 @@ public class GameLoop implements Runnable {
         Player player = game.getPlayer();
         if (player != null) {
             player.update(dt);
+            /* lanjutkan belokan buffered setelah commit agar belok tetap mulus */
+            player.continueQueuedMove(checker);
+            /* bomb yang ditunda saat in-between, taruh setelah commit */
+            if (player.isBombQueued() && player.getTargetPosition() == null && player.getQueuedDirection() == null) {
+                game.consumeQueuedBomb();
+                player.continueQueuedMove(checker);
+            }
+            /* F07.2: auto-slide di ICE */
+            if (player.isSlidingOnIce()) {
+                Direction slideDir = player.getSlideDirection();
+                if (slideDir != null && checker != null) {
+                    /* saat sliding, gunakan targetPosition kalau ada, atau position */
+                    Position current = player.getTargetPosition() != null ? player.getTargetPosition() : player.getPosition();
+                    Position next = slideDir.deltaPosition().add(current);
+                    TileType nextTile = checker.getTileAt(next);
+                    boolean canSlide = checker.canMove(current, slideDir, player);
+                    if (canSlide && nextTile == TileType.ICE) {
+                        player.move(slideDir, checker);
+                    } else {
+                        /* nampak obstacle atau tile bukan ICE -> berhenti slide */
+                        player.stopIceSlide();
+                    }
+                }
+            }
         }
         for (NormalEnemy enemy: game.getEnemies()) {
             enemy.updateEnemy(dt, player, checker);
@@ -181,13 +207,17 @@ public class GameLoop implements Runnable {
         Explosion explosion = bomb.createExplosion();
         explosion.setTiles(collectExplosionTiles(explosion.getPosition(), explosion.getBlastRange()));
         /* block yang kena di ujung ledakan dihancurin sekali aja */
+        boolean broke = false;
         for (Block block: collectHitBlocks(explosion.getPosition(), explosion.getBlastRange())) {
             if (block.isDestructibleByBombType(explosion.getBombType())) {
                 destroyBlock(block);
+                broke = true;
             }
         }
         explosion.setApplied(true);
         game.getExplosions().add(explosion);
+        emit(bomb.getType() == BombType.PUMPED ? SoundEvent.EXPLOSION_PUMPED : SoundEvent.EXPLOSION_NORMAL);
+        if (broke) emit(SoundEvent.BLOCK_BREAK);
         /* langsung kena di tick yg sama */
         applyExplosion(explosion);
     }
@@ -206,7 +236,9 @@ public class GameLoop implements Runnable {
             /* kalau lagi invulnerable ga dihitung kena */
             if (!player.isInvulnerable()) {
                 explosion.markHit(player);
-                player.applyExplosion(damage, affected);
+                if (player.applyExplosion(damage, affected)) {
+                    emit(SoundEvent.PLAYER_HIT);
+                }
             }
         }
 
@@ -215,6 +247,7 @@ public class GameLoop implements Runnable {
             if (explosion.covers(enemy.getPosition())) {
                 explosion.markHit(enemy);
                 enemy.applyExplosion(damage, affected);
+                emit(SoundEvent.ENEMY_HIT);
                 if (!enemy.isActive()) {
                     game.addScore(enemy.getScoreValue());
                 }
@@ -331,11 +364,20 @@ public class GameLoop implements Runnable {
         }
     }
 
+    private void emit(SoundEvent event) {
+        try {
+            GameEventListener l = game.getEventListener();
+            if (l != null && event != null) l.onSound(event);
+        } catch (Exception ignored) {
+        }
+    }
+
     private void checkGameEnd() {
         Player player = game.getPlayer();
         if (player == null) return;
 
         if (player.isDead()) {
+            if (game.getGameState() != GameState.LOSE) emit(SoundEvent.GAME_OVER);
             game.setGameState(GameState.LOSE);
             return;
         }
@@ -344,6 +386,7 @@ public class GameLoop implements Runnable {
                 && (game.getBoss() == null || !game.getBoss().isActive());
         Position exit = game.getCurrentMap().getExit();
         if (allEnemiesDead && exit != null && player.getPosition().isSameTile(exit)) {
+            if (game.getGameState() != GameState.WIN) emit(SoundEvent.WIN);
             game.setGameState(GameState.WIN);
         }
     }

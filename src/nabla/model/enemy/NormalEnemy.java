@@ -105,13 +105,14 @@ public class NormalEnemy extends Entity {
     }
 
     @Override
-    public void applyExplosion(int damage, List<Position> affectedTiles) {
-        if (!isActive() || affectedTiles == null) return;
+    public boolean applyExplosion(int damage, List<Position> affectedTiles) {
+        if (!isActive() || affectedTiles == null) return false;
         for (Position tile : affectedTiles) {
             if (position.isSameTile(tile)) {
                 takeDamage(damage);
-                return;
+                return true;
             }
         }
+        return false;
     }
 }
