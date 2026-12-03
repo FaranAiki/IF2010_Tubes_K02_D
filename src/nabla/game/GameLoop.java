@@ -247,7 +247,7 @@ public class GameLoop implements Runnable {
                 enemy.applyExplosion(damage, affected);
                 emit(SoundEvent.ENEMY_HIT);
                 if (!enemy.isActive()) {
-                    game.addScore(enemy.getScoreValue());
+                    game.getScoreManager().onNormalEnemyDefeated();
                 }
             }
         }
@@ -262,7 +262,7 @@ public class GameLoop implements Runnable {
                 emit(SoundEvent.ENEMY_HIT);
                 if (!boss.isActive()) {
                     /* F08: skor boss saat dikalahkan */
-                    game.addScore(boss.getScoreValue());
+                    game.getScoreManager().onBossDefeated();
                 }
             }
         }
@@ -389,7 +389,11 @@ public class GameLoop implements Runnable {
                 && (game.getBoss() == null || !game.getBoss().isActive());
         Position exit = game.getCurrentMap().getExit();
         if (allEnemiesDead && exit != null && player.getPosition().isSameTile(exit)) {
-            if (game.getGameState() != GameState.WIN) emit(SoundEvent.WIN);
+            if (game.getGameState() != GameState.WIN) {
+                /* F08: bonus menang hanya saat transisi ke WIN */
+                game.getScoreManager().applyWinBonus(player.getLives(), game.getTimer());
+                emit(SoundEvent.WIN);
+            }
             game.setGameState(GameState.WIN);
         }
     }
