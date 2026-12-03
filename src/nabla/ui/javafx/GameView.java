@@ -5,6 +5,7 @@ import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import nabla.game.Game;
+import nabla.model.CharacterLook;
 import nabla.model.Player;
 import nabla.model.block.Block;
 import nabla.model.block.DestructibleBlock;
@@ -162,34 +163,50 @@ final class GameView {
         if (tw.moving(t)) lastPlayerStepEnd = tw.start + tw.dur;
 
         String dir = dirName(p.getDirection());
-        String folder;
+        /* nama animasi saja (tanpa folder rompi), contoh "walk_left" */
+        String anim;
         int frame;
         GameState state = game.getGameState();
         if (state == GameState.WIN) {
-            folder = "deeper/win";
+            anim = "win";
             frame = (int) (t * IDLE_FPS * 1.5);
         } else if (t < placeUntil) {
-            folder = "deeper/place_bomb";
+            anim = "place_bomb";
             frame = (int) ((1 - (placeUntil - t) / PLACE_TIME) * 4);
         } else if (p.isKicking()) {
-            folder = "deeper/kick_" + dir;
+            anim = "kick_" + dir;
             double kickProgress = 1.0 - p.getKickTime() / (1.0 / Config.BOMB_KICK_SPEED * 2.0);
             frame = (int) (kickProgress * 4);
         } else if (t - lastPlayerStepEnd < 0.06) {
             /* jeda kecil antar langkah supaya animasi jalan tidak reset tiap tile */
-            folder = "deeper/walk_" + dir;
+            anim = "walk_" + dir;
             frame = (int) (t * WALK_FPS);
         } else {
-            folder = "deeper/idle_" + dir;
+            anim = "idle_" + dir;
             frame = (int) (t * IDLE_FPS);
         }
 
         if (p.isInvulnerable()) {
-            if (((int) (t * 12)) % 2 == 0) return; /* kedip ala NES */
-            folder = "deeper/hurt";
+            /* kedip ala NES: base dan semua layer perlengkapan sama-sama disembunyikan */
+            if (((int) (t * 12)) % 2 == 0) return;
+            anim = "hurt";
             frame = (int) (t * 8);
         }
-        put(g, SpriteBank.frame(folder, frame), ox, oy, cell, v[0], v[1]);
+        drawCharacter(g, game.getCharacterLook().copy(), anim, frame, ox, oy, cell, v[0], v[1]);
+    }
+
+    /**
+     * Gambar pemain dengan rompi terpilih, lalu layer tiap perlengkapan yang dipakai di atasnya
+     * dengan nama animasi dan nomor frame yang sama. Frame layer yang tidak ada dilewati
+     * ({@link SpriteBank#frame} mengembalikan null dan {@code put} mengabaikannya).
+     * Juga dipakai preview di layar karakter ({@link JavaFXRenderer}).
+     */
+    static void drawCharacter(GraphicsContext g, CharacterLook look, String anim, int frame,
+                                      double ox, double oy, double cell, double row, double col) {
+        put(g, SpriteBank.frame(look.spriteFolder(anim), frame), ox, oy, cell, row, col);
+        for (String layer : look.layerFolders(anim)) {
+            put(g, SpriteBank.frame(layer, frame), ox, oy, cell, row, col);
+        }
     }
 
     private static String dirName(Direction d) {

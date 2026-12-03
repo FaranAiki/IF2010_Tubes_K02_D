@@ -41,7 +41,7 @@ public class JavaFXController extends AbstractController {
                 switch (state) {
                     case PLAYING -> setGameState(GameState.PAUSED);
                     case PAUSED -> setGameState(GameState.PLAYING);
-                    case HOW_TO_PLAY, MAP_MAKER -> setGameState(GameState.MENU);
+                    case HOW_TO_PLAY, MAP_MAKER, CHARACTER -> setGameState(GameState.MENU);
                     default -> { }
                 }
                 consumedPress.add(k);
@@ -105,6 +105,11 @@ public class JavaFXController extends AbstractController {
     }
 
     public void handleHowToPlay() {
+        clearHeld();
+    }
+
+    /** Layar karakter dikendalikan tombol mouse, jadi tombol keyboard yang ditahan dibuang. */
+    public void handleCharacter() {
         clearHeld();
     }
 

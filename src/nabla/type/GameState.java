@@ -16,6 +16,8 @@ public enum GameState {
     HOW_TO_PLAY,
     /** Map maker (editor peta). */
     MAP_MAKER,
+    /** Layar custom character (pilih rompi dan perlengkapan). */
+    CHARACTER,
     /** Pemenang. */
     WIN,
     /** Kalah. */

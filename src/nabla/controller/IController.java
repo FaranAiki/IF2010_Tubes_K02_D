@@ -30,6 +30,9 @@ public interface IController {
 
     void handleHowToPlay();
 
+    /** Dipanggil tiap frame selama state {@code CHARACTER} (layar custom character). */
+    void handleCharacter();
+
     void handlePlaying();
 
     void handlePaused();

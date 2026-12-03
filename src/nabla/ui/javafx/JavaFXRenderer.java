@@ -14,6 +14,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -23,6 +24,9 @@ import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 import nabla.game.Game;
 import nabla.game.MapLoader;
+import nabla.model.CharacterLook;
+import nabla.model.CharacterLook.Equipment;
+import nabla.model.CharacterLook.Outfit;
 import nabla.model.bomb.Bomb;
 import nabla.model.bomb.Explosion;
 import nabla.model.block.Block;
@@ -35,12 +39,14 @@ import nabla.util.Position;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.StringJoiner;
 
 /**
  * Renderer JavaFX.
  * <p>
  * Menggunakan AnimationTimer untuk rendering frame-by-frame.
- * UI screens (Menu, HowToPlay, MapMaker, Pause, GameOver) dibangun sekali
+ * UI screens (Menu, HowToPlay, Character, MapMaker, Pause, GameOver) dibangun sekali
  * di start() dan ditampilkan/tersembunyi via showScreen().
  */
 public class JavaFXRenderer implements IRenderer {
@@ -74,6 +80,15 @@ public class JavaFXRenderer implements IRenderer {
     private final GameView gameView = new GameView(JavaFXRenderer::pixel);
     private MapEditorView mapEditor;
 
+    /* layar custom character */
+    private static final double PREVIEW_SIZE = 192; /* sprite 48x48 diperbesar 4x */
+    private static final double PREVIEW_FPS = 4;
+    private Node characterPane;
+    private Canvas characterPreview;
+    private Label characterSummary;
+    private final EnumMap<Outfit, Button> outfitButtons = new EnumMap<>(Outfit.class);
+    private final EnumMap<Equipment, Button> equipmentButtons = new EnumMap<>(Equipment.class);
+
     public JavaFXRenderer(Game game) {
         this.game = game;
     }
@@ -89,11 +104,13 @@ public class JavaFXRenderer implements IRenderer {
 
             menuPane = buildMenu();
             howToPane = buildHowToPlay();
+            characterPane = buildCharacter();
             mapMakerPane = mapEditor.getPane();
             pausePane = buildPause();
             gameOverPane = buildGameOver();
 
-            StackPane root = new StackPane(canvas, menuPane, howToPane, mapMakerPane, pausePane, gameOverPane);
+            StackPane root = new StackPane(canvas, menuPane, howToPane, characterPane, mapMakerPane,
+                    pausePane, gameOverPane);
             root.setStyle(BG);
             Scene scene = new Scene(root, WIDTH, HEIGHT);
             JavaFXSceneHolder.setScene(scene);
@@ -126,6 +143,9 @@ public class JavaFXRenderer implements IRenderer {
         if (state == GameState.MENU) {
             drawMenuStrip(t);
         }
+        if (state == GameState.CHARACTER) {
+            drawCharacterPreview(t);
+        }
         if (state == GameState.PLAYING || state == GameState.PAUSED
                 || state == GameState.WIN || state == GameState.LOSE) {
             gameView.draw(canvas.getGraphicsContext2D(), game, WIDTH, HEIGHT, t);
@@ -148,6 +168,8 @@ public class JavaFXRenderer implements IRenderer {
     private void showScreen(GameState state) {
         menuPane.setVisible(state == GameState.MENU);
         howToPane.setVisible(state == GameState.HOW_TO_PLAY);
+        characterPane.setVisible(state == GameState.CHARACTER);
+        if (state == GameState.CHARACTER) refreshCharacterScreen();
         mapMakerPane.setVisible(state == GameState.MAP_MAKER);
         pausePane.setVisible(state == GameState.PAUSED);
         boolean over = state == GameState.WIN || state == GameState.LOSE;
@@ -170,6 +192,8 @@ public class JavaFXRenderer implements IRenderer {
 
         Button play = menuButton("Play", "btnPlay");
         play.setOnAction(e -> { playSelectSound(); startDefaultGame(); });
+        Button character = menuButton("Character", "btnCharacter");
+        character.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.CHARACTER); });
         Button how = menuButton("How to Play", "btnHowToPlay");
         how.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.HOW_TO_PLAY); });
         Button maker = menuButton("Map Maker", "btnMapMaker");
@@ -181,7 +205,7 @@ public class JavaFXRenderer implements IRenderer {
         credit.setFont(pixel(8));
         credit.setTextFill(Color.web(C_DIM));
 
-        VBox box = new VBox(14, title, menuStrip, spacer(12), play, how, maker, exit, spacer(24), credit);
+        VBox box = new VBox(14, title, menuStrip, spacer(12), play, character, how, maker, exit, spacer(24), credit);
         box.setAlignment(Pos.CENTER);
         box.setStyle(BG);
         return box;
@@ -240,6 +264,92 @@ public class JavaFXRenderer implements IRenderer {
         box.setStyle(BG);
         box.setVisible(false);
         return box;
+    }
+
+    /**
+     * Layar custom character: preview besar (animasi idle_down), 4 pilihan rompi,
+     * 3 toggle perlengkapan, dan tombol Back. Pilihan langsung disimpan ke
+     * {@link CharacterLook} milik Game dan terlihat di preview frame berikutnya.
+     */
+    private Node buildCharacter() {
+        Label title = heading("Character");
+        CharacterLook look = game.getCharacterLook();
+
+        characterPreview = new Canvas(PREVIEW_SIZE, PREVIEW_SIZE);
+        StackPane previewFrame = new StackPane(characterPreview);
+        previewFrame.setPadding(new Insets(12));
+        previewFrame.setStyle("-fx-border-color: " + C_FG + "; -fx-border-width: 4;");
+        previewFrame.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+
+        characterSummary = new Label();
+        characterSummary.setFont(pixel(10));
+        characterSummary.setTextFill(Color.web(C_ACCENT));
+
+        HBox outfits = new HBox(12);
+        outfits.setAlignment(Pos.CENTER);
+        for (Outfit outfit : Outfit.values()) {
+            Button b = choiceButton(outfit.getDisplayName(),
+                    spriteIcon(SpriteBank.frame(outfit.getFolder() + "/idle_down", 0)), 170);
+            b.setOnAction(e -> {
+                playSelectSound();
+                look.setOutfit(outfit);
+                refreshCharacterScreen();
+            });
+            outfitButtons.put(outfit, b);
+            outfits.getChildren().add(b);
+        }
+
+        HBox equipment = new HBox(12);
+        equipment.setAlignment(Pos.CENTER);
+        for (Equipment item : Equipment.values()) {
+            Button b = choiceButton(item.getDisplayName(), spriteIcon(SpriteBank.image(item.getIcon())), 230);
+            b.setOnAction(e -> {
+                playSelectSound();
+                look.toggle(item);
+                refreshCharacterScreen();
+            });
+            equipmentButtons.put(item, b);
+            equipment.getChildren().add(b);
+        }
+
+        Button back = menuButton("Back", "btnCharacterBack");
+        back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
+
+        VBox box = new VBox(14, title, previewFrame, characterSummary,
+                sectionLabel("Vest"), outfits, sectionLabel("Equipment"), equipment, spacer(4), back);
+        box.setAlignment(Pos.CENTER);
+        box.setStyle(BG);
+        box.setVisible(false);
+        refreshCharacterScreen();
+        return box;
+    }
+
+    /* animasi idle_down dengan rompi + perlengkapan terpilih, dibaca ulang tiap frame */
+    private void drawCharacterPreview(double t) {
+        GraphicsContext g = characterPreview.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.clearRect(0, 0, PREVIEW_SIZE, PREVIEW_SIZE);
+        GameView.drawCharacter(g, game.getCharacterLook().copy(), "idle_down", (int) (t * PREVIEW_FPS),
+                0, 0, PREVIEW_SIZE, 0, 0);
+    }
+
+    /* tandai rompi terpilih dan perlengkapan yang dipakai, perbarui teks ringkasan */
+    private void refreshCharacterScreen() {
+        CharacterLook look = game.getCharacterLook().copy();
+        for (java.util.Map.Entry<Outfit, Button> e : outfitButtons.entrySet()) {
+            setChoiceSelected(e.getValue(), look.getOutfit() == e.getKey());
+        }
+        for (java.util.Map.Entry<Equipment, Button> e : equipmentButtons.entrySet()) {
+            boolean wearing = look.isWearing(e.getKey());
+            e.getValue().setText((wearing ? "[X] " : "[ ] ") + e.getKey().getDisplayName().toUpperCase());
+            setChoiceSelected(e.getValue(), wearing);
+        }
+        StringJoiner summary = new StringJoiner(" + ");
+        summary.add(look.getOutfit().getDisplayName().toUpperCase());
+        for (Equipment item : look.getEquipment()) {
+            summary.add(item.getDisplayName().toUpperCase());
+        }
+        characterSummary.setText(summary.toString());
     }
 
     private Node buildPause() {
@@ -306,6 +416,58 @@ public class JavaFXRenderer implements IRenderer {
         b.setOnMouseExited(e -> b.setStyle(base));
         b.setFocusTraversable(false);
         return b;
+    }
+
+    /**
+     * Tombol pilihan bergaya menuButton (border tebal, bayangan keras) dengan ikon.
+     * Status terpilih disimpan di properties tombol; terpilih = border dan teks C_ACCENT,
+     * hover = latar C_ACCENT seperti menuButton.
+     */
+    private static Button choiceButton(String text, Node icon, double width) {
+        Button b = new Button(text.toUpperCase(), icon);
+        b.setPrefWidth(width);
+        b.setPrefHeight(52);
+        b.setFont(pixel(10));
+        b.setGraphicTextGap(10);
+        b.setFocusTraversable(false);
+        b.getProperties().put("selected", Boolean.FALSE);
+        b.hoverProperty().addListener((obs, was, now) -> restyleChoice(b));
+        b.setOnMousePressed(e -> { b.setTranslateX(4); b.setTranslateY(4); });
+        b.setOnMouseReleased(e -> { b.setTranslateX(0); b.setTranslateY(0); });
+        restyleChoice(b);
+        return b;
+    }
+
+    private static void setChoiceSelected(Button b, boolean selected) {
+        b.getProperties().put("selected", selected);
+        restyleChoice(b);
+    }
+
+    private static void restyleChoice(Button b) {
+        boolean selected = Boolean.TRUE.equals(b.getProperties().get("selected"));
+        boolean hover = b.isHover();
+        String fg = hover ? C_BG : (selected ? C_ACCENT : C_FG);
+        String bg = hover ? C_ACCENT : C_BG;
+        String border = hover || selected ? C_ACCENT : C_FG;
+        b.setStyle("-fx-text-fill: " + fg + "; -fx-background-color: " + bg + "; -fx-background-radius: 0;"
+                + "-fx-border-color: " + border + "; -fx-border-width: 4; -fx-padding: 4 10 4 10;"
+                + "-fx-cursor: hand;" + HARD_SHADOW);
+    }
+
+    /* ikon 32x32 tanpa smoothing supaya piksel tetap tajam */
+    private static ImageView spriteIcon(Image img) {
+        ImageView iv = new ImageView(img);
+        iv.setFitWidth(32);
+        iv.setFitHeight(32);
+        iv.setSmooth(false);
+        return iv;
+    }
+
+    private static Label sectionLabel(String text) {
+        Label l = new Label(text.toUpperCase());
+        l.setFont(pixel(12));
+        l.setTextFill(Color.web(C_FG));
+        return l;
     }
 
     private static Label heading(String text) {

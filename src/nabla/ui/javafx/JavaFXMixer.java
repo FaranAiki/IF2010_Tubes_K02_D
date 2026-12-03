@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * Mixer JavaFX menggunakan MediaPlayer untuk BGM dan AudioClip untuk SFX.
  * <p>
- * Mapping BGM: MENU/HOW_TO_PLAY/MAP_MAKER/PAUSED/WIN/LOSE -> menu,
+ * Mapping BGM: MENU/HOW_TO_PLAY/MAP_MAKER/CHARACTER/PAUSED/WIN/LOSE -> menu,
  * PLAYING tanpa boss aktif -> first, PLAYING dengan boss aktif -> second.
  * Third disiapkan untuk dipakai nanti.
  */

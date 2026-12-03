@@ -56,6 +56,7 @@ public abstract class AbstractController implements IController {
             switch (state) {
                 case MENU -> handleMenu();
                 case HOW_TO_PLAY -> handleHowToPlay();
+                case CHARACTER -> handleCharacter();
                 case PLAYING -> handlePlaying();
                 case PAUSED -> handlePaused();
                 case WIN, LOSE -> handleGameOver(state);

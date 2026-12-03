@@ -74,7 +74,8 @@ public abstract class AbstractRenderer implements IRenderer {
         while (running) {
             GameState state = game.getGameState();
             switch (state) {
-                case MENU -> renderMenu();
+                /* CLI/Swing belum punya layar karakter, tampilkan menu daripada papan permainan */
+                case MENU, CHARACTER -> renderMenu();
                 case HOW_TO_PLAY -> renderHowToPlay();
                 case PAUSED -> renderPaused();
                 case WIN, LOSE -> {

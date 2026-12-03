@@ -25,6 +25,10 @@ public class CLIController extends AbstractController {
     public void handleHowToPlay() {
     }
 
+    /** CLI belum punya layar karakter. */
+    public void handleCharacter() {
+    }
+
     public void handlePlaying() {
     }
 

@@ -21,6 +21,11 @@ public class SwingController extends AbstractController {
         setGameState(GameState.MENU);
     }
 
+    /** Swing belum punya layar karakter, kembali ke menu seperti How to Play. */
+    public void handleCharacter() {
+        setGameState(GameState.MENU);
+    }
+
     public void handlePlaying() {
     }
 

@@ -4,6 +4,7 @@ import nabla.model.bomb.Bomb;
 import nabla.model.bomb.BombFactory;
 import nabla.model.bomb.Explosion;
 import nabla.model.collision.CollisionChecker;
+import nabla.model.CharacterLook;
 import nabla.model.Entity;
 import nabla.model.Player;
 import nabla.type.BombType;
@@ -53,6 +54,8 @@ public class Game {
     /* aturan skor F08 (enemy, boss, bonus menang) diurus ScoreManager */
     private final ScoreManager scoreManager = new ScoreManager();
     private double timer;
+    /* tampilan karakter pilihan pemain, sengaja tidak di-reset saat initialize/restart */
+    private final CharacterLook characterLook = new CharacterLook();
     private GameState gameState = GameState.MENU;
     private CollisionChecker collisionChecker;
     private volatile GameEventListener eventListener;
@@ -145,6 +148,11 @@ public class Game {
     public int getScore() { return scoreManager.getScore(); }
     /** @return pengelola skor F08 milik permainan ini */
     public ScoreManager getScoreManager() { return scoreManager; }
+    /**
+     * @return tampilan karakter (rompi dan perlengkapan) yang dipilih pemain; objek yang sama
+     *         selama aplikasi berjalan, tidak ikut di-reset saat restart. Aman diakses dari thread mana pun.
+     */
+    public CharacterLook getCharacterLook() { return characterLook; }
     public double getTimer() { return timer; }
     public void setTimer(double t) { this.timer = t; }
     /* synchronized karena dibaca/diubah dari thread controller dan game loop */
