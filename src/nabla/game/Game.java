@@ -8,6 +8,8 @@ import nabla.model.Entity;
 import nabla.model.Player;
 import nabla.type.BombType;
 import nabla.model.enemy.BossEnemy;
+import nabla.model.enemy.EnemyContext;
+import nabla.model.enemy.EnemyFactory;
 import nabla.model.enemy.NormalEnemy;
 import nabla.model.powerup.PowerUp;
 import nabla.model.world.Map;
@@ -23,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
+import java.util.Random;
 import java.util.Set;
 
 /**
@@ -31,7 +34,7 @@ import java.util.Set;
  * Menyediakan satu interface untuk mengakses semua state permainan
  * (player, enemies, bombs, blocks). Hanya urus state dan tidak update loop (GameLoop yg ngurus).
  * <p>
- * Game diakses 3 thread (controller, game loop, renderer), jadi method yang mengubah state
+ * Game diakses 4 thread (controller, game loop, enemy loop, renderer), jadi method yang mengubah state
  * dibuat synchronized dan GameLoop.update juga pakai synchronized (game) (materi Synchronization).
  * Renderer yang baca list (getBombs, getExplosions, ...) juga harus di dalam synchronized (game)
  * biar ga kena ConcurrentModificationException.
@@ -73,17 +76,29 @@ public class Game {
     public synchronized void initialize(Map map) {
         this.currentMap = map;
         this.player = new Player(map.getPlayerSpawn());
-        this.enemies.clear();
-        for (Position spawn: map.getEnemySpawns()) {
-            this.enemies.add(new NormalEnemy(spawn, EnemyBehavior.PATROL, new ArrayList<>(), 1.0));
-        }
         this.bombs.clear();
         this.explosions.clear();
         this.powerUps.clear();
         this.score = 0;
         this.timer = Config.DEFAULT_TIMER_SECONDS;
-        this.gameState = GameState.PLAYING;
         this.collisionChecker = new CollisionChecker(map, this::getAllCollidables);
+        spawnEnemies(map);
+        this.gameState = GameState.PLAYING;
+    }
+
+    /**
+     * Normal Enemy di titik spawn masing-masing, Boss di titik spawn boss (F00.2).
+     * Dibuat ulang tiap initialize/restart biar posisi, nyawa, dan fase balik ke awal.
+     */
+    private void spawnEnemies(Map map) {
+        EnemyContext context = new GameEnemyContext(this);
+        this.enemies.clear();
+        List<Position> spawns = map.getEnemySpawns();
+        for (int i = 0; i < spawns.size(); i++) {
+            this.enemies.add(EnemyFactory.createNormal(spawns.get(i), EnemyFactory.behaviorForIndex(i), context));
+        }
+        Position bossSpawn = map.getBossSpawn();
+        this.boss = bossSpawn != null ? EnemyFactory.createBoss(bossSpawn, context, new Random()) : null;
     }
 
     private List<Entity> getAllCollidables() {
