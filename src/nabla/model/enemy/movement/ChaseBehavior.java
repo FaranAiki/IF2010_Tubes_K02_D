@@ -13,6 +13,8 @@ import java.util.Optional;
  * Punya dua kondisi: {@link State#PATROL} saat player di luar jarak deteksi, dan
  * {@link State#CHASE} saat player masuk jarak deteksi (default 3 tile, Manhattan seperti
  * {@code Position.distanceTo}). Saat PATROL, gerak didelegasikan ke {@link PatrolBehavior}.
+ * Player yang sedang kebal (setelah respawn) dianggap di luar jarak deteksi, jadi enemy
+ * kembali PATROL dan tidak menunggui titik spawn.
  * <ul>
  *   <li><b>Composition</b> ChaseBehavior memegang PatrolBehavior sebagai field, bukan mewarisinya.</li>
  * </ul>
@@ -36,7 +38,9 @@ public class ChaseBehavior implements MovementBehavior {
     @Override
     public Optional<Direction> nextStep(Enemy self, EnemyContext context) {
         Player player = context.getPlayer();
+        /* player yang sedang kebal (masa respawn) dianggap di luar jarak deteksi */
         boolean inRange = player != null && player.isActive() && !player.isDead()
+                && !player.isInvulnerable()
                 && self.getPosition().distanceTo(player.getPosition()) <= detectRange;
         state = inRange ? State.CHASE : State.PATROL;
 

@@ -20,6 +20,8 @@ public final class EnemyFactory {
     /* kecepatan dalam tile per detik, player bergerak 4 tile per detik di kecepatan dasar */
     public static final double PATROL_SPEED = 2.0;
     public static final double CHASE_SPEED = 2.5;
+    /** Jeda (detik) sebelum Normal Enemy mulai bergerak setelah spawn, mencegah spawn-camping. */
+    public static final double START_DELAY = 2.0;
 
     private EnemyFactory() {
     }
@@ -41,6 +43,7 @@ public final class EnemyFactory {
         double speed = type == EnemyBehavior.CHASE ? CHASE_SPEED : PATROL_SPEED;
         NormalEnemy enemy = new NormalEnemy(start, type, movement, speed);
         enemy.setContext(ctx);
+        enemy.setStartDelay(START_DELAY);
         return enemy;
     }
 
