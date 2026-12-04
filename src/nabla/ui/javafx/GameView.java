@@ -54,25 +54,26 @@ final class GameView {
     private final Set<Block> lastBlocks = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Effect> effects = new ArrayList<>();
     private Map lastMap;
+    private Image backdrop;
     private int lastBombCount;
     private double placeUntil = -1;
     private double lastPlayerStepEnd = -1;
 
     private final Function<Double, Font> font;
+    private final PlayerOutfit outfit;
 
-    GameView(Function<Double, Font> font) {
+    GameView(Function<Double, Font> font, PlayerOutfit outfit) {
         this.font = font;
+        this.outfit = outfit;
     }
 
     void draw(GraphicsContext g, Game game, double w, double h, double t) {
         g.setImageSmoothing(false);
-        g.setFill(Color.web("#0f0f1b"));
-        g.fillRect(0, 0, w, h);
-
         synchronized (game) {
             Map map = game.getCurrentMap();
+            if (map != null && map != lastMap) resetFor(map);
+            SceneBackdrop.draw(g, map == null ? null : backdrop, w, h);
             if (map == null) return;
-            if (map != lastMap) resetFor(map);
 
             int cols = map.getWidth();
             int rows = map.getHeight();
@@ -82,6 +83,8 @@ final class GameView {
             double ox = Math.floor((w - cell * cols) / 2);
             double oy = Math.floor(HUD_H + (h - HUD_H - cell * rows) / 2);
 
+            g.setFill(Color.web("#0f0f1b"));
+            g.fillRect(ox, oy, cols * cell, rows * cell);
             drawFloor(g, map, ox, oy, cell);
             trackDestroyedBlocks(map, t);
             for (Block b: map.getBlocks()) {
@@ -143,7 +146,12 @@ final class GameView {
                 drawPlayer(g, game, player, ox, oy, cell, t);
             }
 
-            drawHud(g, game, player, w);
+            Position exit = map.getExit();
+            boolean exitUnlocked = game.isExitUnlocked();
+            if (exit != null) {
+                drawExitMarker(g, exit, exitUnlocked, ox, oy, cell);
+            }
+            drawHud(g, game, player, w, exit != null, exitUnlocked);
         }
     }
 
@@ -166,30 +174,31 @@ final class GameView {
         int frame;
         GameState state = game.getGameState();
         if (state == GameState.WIN) {
-            folder = "deeper/win";
+            folder = "win";
             frame = (int) (t * IDLE_FPS * 1.5);
         } else if (t < placeUntil) {
-            folder = "deeper/place_bomb";
+            folder = "place_bomb";
             frame = (int) ((1 - (placeUntil - t) / PLACE_TIME) * 4);
         } else if (p.isKicking()) {
-            folder = "deeper/kick_" + dir;
+            folder = "kick_" + dir;
             double kickProgress = 1.0 - p.getKickTime() / (1.0 / Config.BOMB_KICK_SPEED * 2.0);
             frame = (int) (kickProgress * 4);
         } else if (t - lastPlayerStepEnd < 0.06) {
             /* jeda kecil antar langkah supaya animasi jalan tidak reset tiap tile */
-            folder = "deeper/walk_" + dir;
+            folder = "walk_" + dir;
             frame = (int) (t * WALK_FPS);
         } else {
-            folder = "deeper/idle_" + dir;
+            folder = "idle_" + dir;
             frame = (int) (t * IDLE_FPS);
         }
 
         if (p.isInvulnerable()) {
             if (((int) (t * 12)) % 2 == 0) return; /* kedip ala NES */
-            folder = "deeper/hurt";
+            folder = "hurt";
             frame = (int) (t * 8);
         }
-        put(g, SpriteBank.frame(folder, frame), ox, oy, cell, v[0], v[1]);
+        outfit.draw(g, folder, frame, Math.round(ox + v[1] * cell),
+                Math.round(oy + v[0] * cell), cell);
     }
 
     private static String dirName(Direction d) {
@@ -297,9 +306,33 @@ final class GameView {
         }
     }
 
+    private void drawExitMarker(GraphicsContext g, Position exit, boolean unlocked,
+                                double ox, double oy, double cell) {
+        double x = Math.round(ox + exit.getCol() * cell);
+        double y = Math.round(oy + exit.getRow() * cell);
+        double size = Math.min(8, cell / 5);
+        double center = x + cell / 2;
+        double badgeY = Math.max(HUD_H + 1, y - size - 8);
+        double badgeWidth = size * 4 + 8;
+        Color ink = unlocked ? Color.web("#a7f070") : Color.web("#ffd083");
+
+        g.save();
+        g.setStroke(ink);
+        g.setLineWidth(2);
+        g.strokeRect(x + 1, y + 1, cell - 2, cell - 2);
+        g.setFill(Color.web("#121522"));
+        g.fillRect(center - badgeWidth / 2, badgeY, badgeWidth, size + 5);
+        g.setFill(ink);
+        g.setFont(font.apply(size));
+        g.setTextAlign(javafx.scene.text.TextAlignment.CENTER);
+        g.fillText("EXIT", center, badgeY + size + 2);
+        g.restore();
+    }
+
     /* ---------------- HUD ---------------- */
 
-    private void drawHud(GraphicsContext g, Game game, Player p, double w) {
+    private void drawHud(GraphicsContext g, Game game, Player p, double w,
+                         boolean hasExit, boolean exitUnlocked) {
         g.setFill(Color.web("#1a1c2c"));
         g.fillRect(0, 0, w, HUD_H);
         g.setFill(Color.web("#333c57"));
@@ -322,11 +355,29 @@ final class GameView {
         g.setFont(font.apply(14.0));
         g.setFill(Color.web("#f4f4f4"));
         String right = String.format("%06d", game.getScore());
-        g.fillText(right, w - 16 - right.length() * 14, 30);
+        g.fillText(right, w - 16 - right.length() * 14, 23);
+        if (hasExit) {
+            g.setFont(font.apply(8.0));
+            g.setFill(exitUnlocked ? Color.web("#a7f070") : Color.web("#ffd083"));
+            g.setTextAlign(javafx.scene.text.TextAlignment.RIGHT);
+            g.fillText(exitUnlocked ? "EXIT OPEN" : "EXIT LOCKED", w - 16, 38);
+            g.setTextAlign(javafx.scene.text.TextAlignment.LEFT);
+        }
+        g.setFont(font.apply(14.0));
         int time = (int) Math.max(0, Math.ceil(game.getTimer()));
         String clock = String.format("%d:%02d", time / 60, time % 60);
         g.setFill(time <= 30 ? Color.web("#ef7d57") : Color.web("#94b0c2"));
         g.fillText(clock, w / 2 - clock.length() * 7, 30);
+
+        if (p != null && p.isRemoteUnlocked()) {
+            String remoteHint = game.hasActiveRemoteBomb() ? "E DETONATE"
+                    : p.getSelectedBombType() == nabla.type.BombType.REMOTE ? "SPACE PLANT" : "Q REMOTE";
+            g.setFont(font.apply(8.0));
+            g.setFill(Color.web("#ffcd75"));
+            g.setTextAlign(javafx.scene.text.TextAlignment.CENTER);
+            g.fillText(remoteHint, w / 2, 42);
+            g.setTextAlign(javafx.scene.text.TextAlignment.LEFT);
+        }
 
         /* F05: health dan fase boss */
         BossEnemy boss = game.getBoss();
@@ -336,7 +387,18 @@ final class GameView {
                     + " F" + boss.getCurrentPhase();
             g.setFont(font.apply(12.0));
             g.setFill(boss.isVulnerable() ? Color.web("#a7f070") : Color.web("#b13e53"));
-            g.fillText(bossInfo, w / 2 + 70, 30);
+            g.fillText(bossInfo, w / 2 + 70, 22);
+            String status;
+            if (boss.isVulnerable()) {
+                status = String.format(java.util.Locale.ROOT, "VULNERABLE %.1fs",
+                        Math.ceil(boss.getVulnerableTimeRemaining() * 10) / 10.0);
+            } else {
+                String attack = boss.getCurrentAttackName();
+                status = attack != null ? attack.toUpperCase(java.util.Locale.ROOT) : "ARMORED";
+            }
+            g.setFont(font.apply(8.0));
+            g.setFill(Color.web("#f4f4f4"));
+            g.fillText(status, w / 2 + 70, 37);
         }
     }
 
@@ -428,6 +490,7 @@ final class GameView {
         lastBombCount = 0;
         placeUntil = -1;
         lastPlayerStepEnd = -1;
+        backdrop = SceneBackdrop.load("white_glacier");
         lastMap = map;
     }
 

@@ -1,5 +1,6 @@
 package nabla.controller;
 
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -13,7 +14,7 @@ import java.util.Set;
 
 public class JavaFXController extends AbstractController {
     private final Set<KeyCode> heldKeys = EnumSet.noneOf(KeyCode.class);
-    private final Set<KeyCode> consumedPress = EnumSet.noneOf(KeyCode.class);
+    private final Set<KeyCode> pressedActions = EnumSet.noneOf(KeyCode.class);
 
     public JavaFXController(Game game) {
         super(game);
@@ -27,63 +28,68 @@ public class JavaFXController extends AbstractController {
             sleepFrame();
         }
         if (scene != null) {
-            scene.addEventFilter(KeyEvent.KEY_PRESSED, this::onKeyPressed);
-            scene.addEventFilter(KeyEvent.KEY_RELEASED, this::onKeyReleased);
+            Scene inputScene = scene;
+            Platform.runLater(() -> {
+                if (!running) return;
+                inputScene.addEventFilter(KeyEvent.KEY_PRESSED, this::onKeyPressed);
+                inputScene.addEventFilter(KeyEvent.KEY_RELEASED, this::onKeyReleased);
+            });
         }
     }
 
     private void onKeyPressed(KeyEvent e) {
-        KeyCode k = e.getCode();
-        if (k == null) return;
+        KeyCode key = e.getCode();
         GameState state = getGameState();
-        if (k == KeyCode.ESCAPE) {
-            if (!consumedPress.contains(k)) {
+        if (key == KeyCode.ESCAPE) {
+            if (pressedActions.add(key)) {
                 switch (state) {
                     case PLAYING -> setGameState(GameState.PAUSED);
                     case PAUSED -> setGameState(GameState.PLAYING);
-                    case HOW_TO_PLAY, MAP_MAKER -> setGameState(GameState.MENU);
+                    case HOW_TO_PLAY, MAP_MAKER, OUTFIT -> setGameState(GameState.MENU);
                     default -> { }
                 }
-                consumedPress.add(k);
             }
             e.consume();
             return;
         }
+        if (key == KeyCode.SPACE || key == KeyCode.Q || key == KeyCode.E) {
+            // A tap can start and end between controller ticks, so dispatch on the press event.
+            boolean firstPress = pressedActions.add(key);
+            if (state == GameState.PLAYING) {
+                if (firstPress) {
+                    switch (key) {
+                        case SPACE -> game.placeBomb();
+                        case Q -> game.cycleBombType();
+                        case E -> game.detonateRemoteBombs();
+                        default -> { }
+                    }
+                }
+                e.consume();
+            }
+            return;
+        }
         synchronized (heldKeys) {
-            heldKeys.add(k);
+            heldKeys.add(key);
         }
-        if (state == GameState.PLAYING) {
-            e.consume();
-        }
+        if (state == GameState.PLAYING) e.consume();
     }
 
     private void onKeyReleased(KeyEvent e) {
-        KeyCode k = e.getCode();
-        if (k == null) return;
+        KeyCode key = e.getCode();
+        pressedActions.remove(key);
         synchronized (heldKeys) {
-            heldKeys.remove(k);
-            consumedPress.remove(k);
+            heldKeys.remove(key);
         }
     }
 
     @Override
     public void handlePlaying() {
         KeyCode moveKey = null;
-        boolean space;
-        boolean q;
-        boolean eKey;
         synchronized (heldKeys) {
-            /* prioritas arah terakhir yang masih ditahan: cek urutan WASD/arrow yang umum */
             if (heldKeys.contains(KeyCode.W) || heldKeys.contains(KeyCode.UP)) moveKey = KeyCode.W;
             if (heldKeys.contains(KeyCode.S) || heldKeys.contains(KeyCode.DOWN)) moveKey = KeyCode.S;
             if (heldKeys.contains(KeyCode.A) || heldKeys.contains(KeyCode.LEFT)) moveKey = KeyCode.A;
             if (heldKeys.contains(KeyCode.D) || heldKeys.contains(KeyCode.RIGHT)) moveKey = KeyCode.D;
-            space = heldKeys.contains(KeyCode.SPACE) && !consumedPress.contains(KeyCode.SPACE);
-            q = heldKeys.contains(KeyCode.Q) && !consumedPress.contains(KeyCode.Q);
-            eKey = heldKeys.contains(KeyCode.E) && !consumedPress.contains(KeyCode.E);
-            if (space) consumedPress.add(KeyCode.SPACE);
-            if (q) consumedPress.add(KeyCode.Q);
-            if (eKey) consumedPress.add(KeyCode.E);
         }
         if (moveKey != null) {
             Direction dir = switch (moveKey) {
@@ -95,9 +101,6 @@ public class JavaFXController extends AbstractController {
             };
             if (dir != null) game.movePlayer(dir);
         }
-        if (space) game.placeBomb();
-        if (q) game.cycleBombType();
-        if (eKey) game.detonateRemoteBombs();
     }
 
     public void handleMenu() {
@@ -122,7 +125,6 @@ public class JavaFXController extends AbstractController {
     private void clearHeld() {
         synchronized (heldKeys) {
             heldKeys.clear();
-            consumedPress.clear();
         }
     }
 }

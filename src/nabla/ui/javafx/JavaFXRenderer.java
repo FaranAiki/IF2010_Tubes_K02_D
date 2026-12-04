@@ -9,6 +9,8 @@ import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -20,6 +22,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.scene.text.TextAlignment;
 import javafx.stage.Stage;
 import nabla.game.Game;
 import nabla.game.MapLoader;
@@ -66,12 +69,15 @@ public class JavaFXRenderer implements IRenderer {
     private Node menuPane;
     private Node howToPane;
     private Node mapMakerPane;
+    private Node outfitPane;
     private Node pausePane;
     private VBox gameOverPane;
     private Label gameOverTitle;
     private GameState lastState;
     private Canvas menuStrip;
-    private final GameView gameView = new GameView(JavaFXRenderer::pixel);
+    private Canvas outfitPreview;
+    private final PlayerOutfit outfit = new PlayerOutfit();
+    private final GameView gameView = new GameView(JavaFXRenderer::pixel, outfit);
     private MapEditorView mapEditor;
 
     public JavaFXRenderer(Game game) {
@@ -90,10 +96,11 @@ public class JavaFXRenderer implements IRenderer {
             menuPane = buildMenu();
             howToPane = buildHowToPlay();
             mapMakerPane = mapEditor.getPane();
+            outfitPane = buildOutfit();
             pausePane = buildPause();
             gameOverPane = buildGameOver();
 
-            StackPane root = new StackPane(canvas, menuPane, howToPane, mapMakerPane, pausePane, gameOverPane);
+            StackPane root = new StackPane(canvas, menuPane, howToPane, mapMakerPane, outfitPane, pausePane, gameOverPane);
             root.setStyle(BG);
             Scene scene = new Scene(root, WIDTH, HEIGHT);
             JavaFXSceneHolder.setScene(scene);
@@ -125,6 +132,8 @@ public class JavaFXRenderer implements IRenderer {
         }
         if (state == GameState.MENU) {
             drawMenuStrip(t);
+        } else if (state == GameState.OUTFIT) {
+            drawOutfitPreview(t);
         }
         if (state == GameState.PLAYING || state == GameState.PAUSED
                 || state == GameState.WIN || state == GameState.LOSE) {
@@ -142,13 +151,14 @@ public class JavaFXRenderer implements IRenderer {
         double loop = w + s * 3;
         double x = (t * 110) % loop - s * 2;
         g.drawImage(SpriteBank.frame("enemy/normal/enemy_chase_aggro", (int) (t * 6)), x, 0, s, s);
-        g.drawImage(SpriteBank.frame("deeper/walk_right", (int) (t * 10)), x + s * 1.4, 0, s, s);
+        outfit.draw(g, "walk_right", (int) (t * 10), x + s * 1.4, 0, s);
     }
 
     private void showScreen(GameState state) {
         menuPane.setVisible(state == GameState.MENU);
         howToPane.setVisible(state == GameState.HOW_TO_PLAY);
         mapMakerPane.setVisible(state == GameState.MAP_MAKER);
+        outfitPane.setVisible(state == GameState.OUTFIT);
         pausePane.setVisible(state == GameState.PAUSED);
         boolean over = state == GameState.WIN || state == GameState.LOSE;
         gameOverPane.setVisible(over);
@@ -172,6 +182,8 @@ public class JavaFXRenderer implements IRenderer {
         play.setOnAction(e -> { playSelectSound(); startDefaultGame(); });
         Button how = menuButton("How to Play", "btnHowToPlay");
         how.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.HOW_TO_PLAY); });
+        Button chooseOutfit = menuButton("Outfit", "btnOutfit");
+        chooseOutfit.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.OUTFIT); });
         Button maker = menuButton("Map Maker", "btnMapMaker");
         maker.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MAP_MAKER); });
         Button exit = menuButton("Exit", "btnExit");
@@ -179,11 +191,12 @@ public class JavaFXRenderer implements IRenderer {
 
         Label credit = new Label("K02-D  IF2010");
         credit.setFont(pixel(8));
-        credit.setTextFill(Color.web(C_DIM));
+        credit.setTextFill(Color.web("#d8e3ef"));
+        credit.setStyle(HARD_SHADOW);
 
-        VBox box = new VBox(14, title, menuStrip, spacer(12), play, how, maker, exit, spacer(24), credit);
+        VBox box = new VBox(14, title, menuStrip, spacer(12), play, how, chooseOutfit, maker, exit, spacer(24), credit);
         box.setAlignment(Pos.CENTER);
-        box.setStyle(BG);
+        SceneBackdrop.apply(box, "main_menu");
         return box;
     }
 
@@ -198,48 +211,157 @@ public class JavaFXRenderer implements IRenderer {
     private Node buildHowToPlay() {
         Label title = heading("How to Play");
 
-        GridPane rows = new GridPane();
-        rows.setHgap(18);
-        rows.setVgap(10);
-        rows.setPadding(new Insets(20, 28, 20, 28));
-        rows.setStyle("-fx-border-color: " + C_FG + "; -fx-border-width: 4;");
-        rows.setMaxWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
-        String[][] items = {
-                {"deeper/walk_down", "WASD", "move"},
-                {"bomb/normal_bomb", "SPACE", "drop bomb"},
-                {"bomb/pumped_bomb", "Q", "switch bomb"},
-                {"bomb/remote_bomb", "E", "blow remote bombs"},
-                {"tile/tile_destructible.png", "", "crates break"},
-                {"tile/tile_reinforced.png", "", "steel needs pumped bomb"},
-                {"enemy/normal/enemy_patrol", "", "touch = lose a heart"},
-                {"powerup/powerup_fire_up", "", "grab items from crates"},
-                {"tile/tile_exit.png", "", "clear enemies, walk in"},
-        };
-        for (int i = 0; i < items.length; i++) {
-            String src = items[i][0];
-            Image img = src.endsWith(".png") ? SpriteBank.image(src) : SpriteBank.frame(src, 0);
-            ImageView iv = new ImageView(img);
-            iv.setFitWidth(32);
-            iv.setFitHeight(32);
-            iv.setSmooth(false);
-            Label key = new Label(items[i][1]);
-            key.setFont(pixel(10));
-            key.setTextFill(Color.web(C_ACCENT));
-            key.setMinWidth(70);
-            Label desc = new Label(items[i][2]);
-            desc.setFont(pixel(10));
-            desc.setTextFill(Color.web(C_FG));
-            rows.addRow(i, iv, key, desc);
-        }
+        GridPane keys = new GridPane();
+        keys.setHgap(6);
+        keys.setVgap(5);
+        keys.add(guideKey("W", 36, true), 1, 0);
+        keys.addRow(1, guideKey("A", 36, false), guideKey("S", 36, false), guideKey("D", 36, false));
+
+        HBox primary = guideRow(
+                guideCard("MOVE", 280, 136, keys, guideSprite("deeper/walk_up", 54)),
+                guideCard("DROP BOMB", 280, 136, guideKey("SPACE", 130, false),
+                        guideSprite("bomb/normal_bomb", 38)));
+
+        HBox actions = guideRow(
+                guideCard("SWITCH BOMB", 183, 92, guideKey("Q", 36, false),
+                        guideSprite("bomb/normal_bomb", 24), guideArrow(),
+                        guideSprite("bomb/pumped_bomb", 24)),
+                guideCard("DETONATE", 183, 92, guideKey("E", 36, true),
+                        guideSprite("bomb/remote_bomb", 24), guideArrow(),
+                        guideSprite("effect/explosion_center", 28)),
+                guideCard("PAUSE", 183, 92, guideKey("ESC", 76, false)));
+
+        HBox rules = guideRow(
+                guideRule("LOOT", "tile/tile_destructible.png", "powerup/powerup_fire_up"),
+                guideRule("STEEL", "bomb/pumped_bomb", "tile/tile_reinforced.png"),
+                guideRule("-1 LIFE", "enemy/normal/enemy_patrol", "powerup/powerup_heart"),
+                guideRule("BOSS", "bomb/remote_bomb", "enemy/boss/boss_mantis/idle"),
+                guideRule("EXIT", "deeper/walk_down", "tile/tile_exit.png"));
+
+        Label tip = new Label("REMOTE DETONATOR BY SPAWN  /  HIT MANTIS WHEN VULNERABLE");
+        tip.setFont(pixel(8));
+        tip.setTextFill(Color.web(C_FG));
+        tip.setPadding(new Insets(8));
+        tip.setStyle("-fx-background-color: rgba(15,15,27,0.87);");
 
         Button back = menuButton("Back", "btnHowToBack");
         back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
-
-        VBox box = new VBox(20, title, rows, back);
+        VBox box = new VBox(11, title, primary, actions, rules, tip, back);
+        box.setPadding(new Insets(12));
         box.setAlignment(Pos.CENTER);
-        box.setStyle(BG);
+        VBox.setMargin(title, new Insets(0, 0, 19, 0));
+        SceneBackdrop.apply(box, "green_garden");
         box.setVisible(false);
         return box;
+    }
+
+    private static HBox guideRow(Node... items) {
+        HBox row = new HBox(10, items);
+        row.setAlignment(Pos.CENTER);
+        return row;
+    }
+
+    private static VBox guideCard(String caption, double width, double height, Node... items) {
+        Label label = new Label(caption);
+        label.setFont(pixel(9));
+        label.setTextFill(Color.web(C_ACCENT));
+        VBox card = new VBox(8, guideRow(items), label);
+        card.setAlignment(Pos.CENTER);
+        card.setPrefSize(width, height);
+        card.setStyle("-fx-background-color: rgba(15,15,27,0.88);"
+                + "-fx-border-color: #f4f4f4; -fx-border-width: 2;");
+        return card;
+    }
+
+    private static VBox guideRule(String caption, String before, String after) {
+        return guideCard(caption, 106, 66, guideSprite(before, 26),
+                guideArrow(), guideSprite(after, 26));
+    }
+
+    private static Label guideArrow() {
+        Label arrow = new Label(">");
+        arrow.setFont(pixel(9));
+        arrow.setTextFill(Color.web(C_FG));
+        return arrow;
+    }
+
+    private static Label guideKey(String key, double width, boolean highlighted) {
+        Label label = new Label(key);
+        label.setAlignment(Pos.CENTER);
+        label.setPrefSize(width, 32);
+        label.setFont(pixel(10));
+        label.setTextFill(Color.web(C_BG));
+        label.setStyle("-fx-background-color: " + (highlighted ? C_ACCENT : C_FG) + ";"
+                + "-fx-border-color: transparent transparent #78839b transparent;"
+                + "-fx-border-width: 0 0 4 0;");
+        return label;
+    }
+
+    private static ImageView guideSprite(String file, double size) {
+        Image image = file.endsWith(".png") ? SpriteBank.image(file) : SpriteBank.frame(file, 0);
+        ImageView icon = new ImageView(image);
+        icon.setFitWidth(size);
+        icon.setFitHeight(size);
+        icon.setSmooth(false);
+        return icon;
+    }
+
+    private Node buildOutfit() {
+        Label title = heading("Outfit");
+        outfitPreview = new Canvas(360, 184);
+        outfitPreview.setId("outfitPreview");
+
+        CheckBox goggles = new CheckBox("GOGGLES");
+        goggles.setId("outfit-goggles");
+        goggles.setFont(pixel(8));
+        goggles.setTextFill(Color.web(C_FG));
+        goggles.selectedProperty().addListener((obs, previous, selected) -> outfit.setGoggles(selected));
+
+        ComboBox<PlayerOutfit.Character> character = new ComboBox<>();
+        character.setId("outfitCharacter");
+        character.getItems().setAll(PlayerOutfit.Character.values());
+        character.getSelectionModel().select(PlayerOutfit.Character.DIPPER);
+        Label characterLabel = whiteLabel("CHARACTER");
+        characterLabel.setLabelFor(character);
+
+        HBox gogglesRow = guideRow(goggles);
+        gogglesRow.setMinHeight(22);
+        character.valueProperty().addListener((obs, previous, selected) -> {
+            if (selected == null) return;
+            outfit.setCharacter(selected);
+            goggles.setVisible(selected.supportsGoggles());
+            goggles.setDisable(!selected.supportsGoggles());
+        });
+
+        VBox panel = new VBox(14, outfitPreview, guideRow(characterLabel, character), gogglesRow);
+        panel.setAlignment(Pos.CENTER);
+        panel.setPadding(new Insets(18));
+        panel.setMaxWidth(430);
+        panel.setStyle("-fx-background-color: rgba(15,15,27,0.93);"
+                + "-fx-border-color: #d8e3ef; -fx-border-width: 2;");
+
+        Button back = menuButton("Back", "btnOutfitBack");
+        back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
+        VBox box = new VBox(18, title, panel, back);
+        box.setAlignment(Pos.CENTER);
+        SceneBackdrop.apply(box, "main_menu");
+        return box;
+    }
+
+    private void drawOutfitPreview(double time) {
+        GraphicsContext g = outfitPreview.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.clearRect(0, 0, 360, 184);
+        g.setFill(Color.web("#26334a"));
+        g.fillRect(8, 6, 166, 170);
+        g.fillRect(186, 6, 166, 170);
+        outfit.draw(g, "idle_down", (int) (time * 4), 27, 16, 128);
+        outfit.draw(g, "walk_right", (int) (time * 8), 205, 16, 128);
+        g.setFill(Color.web(C_ACCENT));
+        g.setFont(pixel(8));
+        g.setTextAlign(TextAlignment.CENTER);
+        g.fillText("FRONT", 91, 162);
+        g.fillText("WALK", 269, 162);
     }
 
     private Node buildPause() {

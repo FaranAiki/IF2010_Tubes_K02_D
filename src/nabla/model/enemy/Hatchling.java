@@ -17,7 +17,7 @@ import java.util.Collections;
  * </ul>
  */
 public class Hatchling extends NormalEnemy {
-    public static final double SPEED = 3.0;
+    public static final double SPEED = 2.5;
 
     public Hatchling(Position position) {
         super(position, EnemyBehavior.CHASE,
