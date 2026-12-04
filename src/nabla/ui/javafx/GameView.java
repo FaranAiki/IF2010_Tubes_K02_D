@@ -54,6 +54,7 @@ final class GameView {
     private final Set<Block> lastBlocks = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Effect> effects = new ArrayList<>();
     private Map lastMap;
+    private Image backdrop;
     private int lastBombCount;
     private double placeUntil = -1;
     private double lastPlayerStepEnd = -1;
@@ -66,13 +67,11 @@ final class GameView {
 
     void draw(GraphicsContext g, Game game, double w, double h, double t) {
         g.setImageSmoothing(false);
-        g.setFill(Color.web("#0f0f1b"));
-        g.fillRect(0, 0, w, h);
-
         synchronized (game) {
             Map map = game.getCurrentMap();
+            if (map != null && map != lastMap) resetFor(map);
+            SceneBackdrop.draw(g, map == null ? null : backdrop, w, h);
             if (map == null) return;
-            if (map != lastMap) resetFor(map);
 
             int cols = map.getWidth();
             int rows = map.getHeight();
@@ -82,6 +81,8 @@ final class GameView {
             double ox = Math.floor((w - cell * cols) / 2);
             double oy = Math.floor(HUD_H + (h - HUD_H - cell * rows) / 2);
 
+            g.setFill(Color.web("#0f0f1b"));
+            g.fillRect(ox, oy, cols * cell, rows * cell);
             drawFloor(g, map, ox, oy, cell);
             trackDestroyedBlocks(map, t);
             for (Block b: map.getBlocks()) {
@@ -428,6 +429,7 @@ final class GameView {
         lastBombCount = 0;
         placeUntil = -1;
         lastPlayerStepEnd = -1;
+        backdrop = SceneBackdrop.load("white_glacier");
         lastMap = map;
     }
 

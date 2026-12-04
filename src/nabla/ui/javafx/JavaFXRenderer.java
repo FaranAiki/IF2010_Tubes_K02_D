@@ -179,11 +179,12 @@ public class JavaFXRenderer implements IRenderer {
 
         Label credit = new Label("K02-D  IF2010");
         credit.setFont(pixel(8));
-        credit.setTextFill(Color.web(C_DIM));
+        credit.setTextFill(Color.web("#d8e3ef"));
+        credit.setStyle(HARD_SHADOW);
 
         VBox box = new VBox(14, title, menuStrip, spacer(12), play, how, maker, exit, spacer(24), credit);
         box.setAlignment(Pos.CENTER);
-        box.setStyle(BG);
+        SceneBackdrop.apply(box, "main_menu");
         return box;
     }
 
@@ -202,7 +203,8 @@ public class JavaFXRenderer implements IRenderer {
         rows.setHgap(18);
         rows.setVgap(10);
         rows.setPadding(new Insets(20, 28, 20, 28));
-        rows.setStyle("-fx-border-color: " + C_FG + "; -fx-border-width: 4;");
+        rows.setStyle("-fx-background-color: rgba(15,15,27,0.96);"
+                + "-fx-border-color: " + C_FG + "; -fx-border-width: 4;");
         rows.setMaxWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         String[][] items = {
                 {"deeper/walk_down", "WASD", "move"},
@@ -237,7 +239,7 @@ public class JavaFXRenderer implements IRenderer {
 
         VBox box = new VBox(20, title, rows, back);
         box.setAlignment(Pos.CENTER);
-        box.setStyle(BG);
+        SceneBackdrop.apply(box, "green_garden");
         box.setVisible(false);
         return box;
     }

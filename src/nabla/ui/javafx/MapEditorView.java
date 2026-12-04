@@ -112,6 +112,7 @@ public class MapEditorView {
         editorStatus.setMaxWidth(180);
 
         VBox side = new VBox(10, palette, sizeRow, loadDefault, loadCustom, save, playIt, back, editorStatus);
+        side.setStyle("-fx-background-color: rgba(15,15,27,0.92);");
         side.setPadding(new Insets(10));
         side.setPrefWidth(200);
 
@@ -139,7 +140,7 @@ public class MapEditorView {
             setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         }});
         pane.setCenter(scroll);
-        pane.setStyle("-fx-background-color: #0f0f1b;");
+        SceneBackdrop.apply(pane, "white_glacier");
         return pane;
     }
 
@@ -183,6 +184,7 @@ public class MapEditorView {
             for (int c = 0; c < w; c++) {
                 final int row = r, col = c;
                 StackPane tile = new StackPane();
+                tile.setStyle("-fx-background-color: #0f0f1b;");
                 tile.setPrefSize(cell, cell);
                 ImageView floor = new ImageView(SpriteBank.image("tile/tile_walkable.png"));
                 floor.setFitWidth(cell);
@@ -228,7 +230,7 @@ public class MapEditorView {
             case 'R' -> SpriteBank.image("tile/tile_reinforced.png");
             case 'P' -> SpriteBank.frame("deeper/idle_down", 0);
             case 'E' -> SpriteBank.frame("enemy/normal/enemy_patrol", 0);
-            case 'B' -> SpriteBank.frame("enemy/boss/boss_draco/idle", 0);
+            case 'B' -> SpriteBank.frame("enemy/boss/boss_mantis/idle", 0);
             case 'X' -> SpriteBank.image("tile/tile_exit.png");
             case 'W' -> SpriteBank.image("tile/tile_water.png");
             case 'I' -> SpriteBank.image("tile/tile_ice.png");
