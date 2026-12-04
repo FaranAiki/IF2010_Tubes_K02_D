@@ -19,10 +19,10 @@ import java.util.Set;
  * <p>
  * Siklus serangan (F05.3.1) selalu sama:
  * <pre>
- * READY --pilih serangan--> WARNING (1 s) --> ACTIVE (durasi serangan) --> COOLDOWN (5 s) --> READY
+ * READY --pilih serangan--> WARNING (1 s) --> ACTIVE (durasi serangan) --> COOLDOWN --> READY
  * (kalau serangan punya followUp, habis ACTIVE langsung WARNING lagi tanpa COOLDOWN)
  * </pre>
- * Boss cuma rentan 4 detik pertama COOLDOWN, dan hanya setelah serangan yang
+ * Boss rentan 8 detik pertama setelah serangan yang
  * {@link BossAttack#makesBossVulnerable()}. Fase 2 mulai saat health tinggal setengah.
  * <ul>
  *   <li><b>Design Pattern Template Method</b> {@link #update(double)} final, siklusnya sama
@@ -39,7 +39,8 @@ public abstract class BossEnemy extends Enemy {
 
     public static final double WARNING_TIME = 1.0;
     public static final double ATTACK_COOLDOWN = 5.0;
-    public static final double VULNERABLE_WINDOW = 4.0;
+    public static final double VULNERABLE_WINDOW = 8.0;
+    private static final double EXPOSED_COOLDOWN = VULNERABLE_WINDOW + 1.0;
     /* jeda sebelum serangan pertama, biar player sempat gerak */
     public static final double FIRST_ATTACK_DELAY = 2.0;
 
@@ -134,7 +135,7 @@ public abstract class BossEnemy extends Enemy {
         }
         vulnerableAfterAttack = done.makesBossVulnerable();
         currentPlan = null;
-        setState(State.COOLDOWN, ATTACK_COOLDOWN);
+        setState(State.COOLDOWN, vulnerableAfterAttack ? EXPOSED_COOLDOWN : ATTACK_COOLDOWN);
     }
 
     /** Player di area serangan aktif kehilangan 1 nyawa, maksimal sekali per aktivasi. */
@@ -153,15 +154,15 @@ public abstract class BossEnemy extends Enemy {
         stateDuration = duration;
     }
 
-    /** Rentan cuma 4 detik pertama cooldown, setelah serangan tertentu (F05.3.1). */
+    /** Rentan 8 detik pertama cooldown, setelah serangan tertentu (F05.3.1). */
     public boolean isVulnerable() {
         return isActive() && state == State.COOLDOWN && vulnerableAfterAttack
-                && (ATTACK_COOLDOWN - stateTimer) < VULNERABLE_WINDOW;
+                && (stateDuration - stateTimer) < VULNERABLE_WINDOW;
     }
 
     /** Time remaining to land a hit after an attack that exposes the boss. */
     public double getVulnerableTimeRemaining() {
-        return isVulnerable() ? stateTimer - (ATTACK_COOLDOWN - VULNERABLE_WINDOW) : 0;
+        return isVulnerable() ? stateTimer - (stateDuration - VULNERABLE_WINDOW) : 0;
     }
 
     @Override

@@ -383,10 +383,8 @@ public class GameLoop implements Runnable {
             return;
         }
 
-        boolean allEnemiesDead = game.getEnemies().isEmpty()
-                && (game.getBoss() == null || !game.getBoss().isActive());
         Position exit = game.getCurrentMap().getExit();
-        if (allEnemiesDead && exit != null && player.getPosition().isSameTile(exit)) {
+        if (game.isExitUnlocked() && exit != null && player.getPosition().isSameTile(exit)) {
             if (game.getGameState() != GameState.WIN) {
                 /* F08: bonus menang hanya saat transisi ke WIN */
                 game.getScoreManager().applyWinBonus(player.getLives(), game.getTimer());

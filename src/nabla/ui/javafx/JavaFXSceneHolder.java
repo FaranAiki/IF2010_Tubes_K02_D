@@ -3,7 +3,7 @@ package nabla.ui.javafx;
 import javafx.scene.Scene;
 
 public final class JavaFXSceneHolder {
-    private static Scene scene;
+    private static volatile Scene scene;
 
     private JavaFXSceneHolder() {
     }

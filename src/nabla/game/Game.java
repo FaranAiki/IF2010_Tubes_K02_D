@@ -138,6 +138,11 @@ public class Game {
     public BossEnemy getBoss() { return boss; }
     public void setBoss(BossEnemy boss) { this.boss = boss; }
     public List<NormalEnemy> getEnemies() { return enemies; }
+
+    /** The exit opens once all enemies, including the boss, are defeated. */
+    public synchronized boolean isExitUnlocked() {
+        return enemies.isEmpty() && (boss == null || !boss.isActive());
+    }
     public List<Bomb> getBombs() { return bombs; }
     public List<Explosion> getExplosions() { return explosions; }
     public List<PowerUp> getPowerUps() { return powerUps; }

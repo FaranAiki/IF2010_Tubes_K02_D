@@ -146,7 +146,12 @@ final class GameView {
                 drawPlayer(g, game, player, ox, oy, cell, t);
             }
 
-            drawHud(g, game, player, w);
+            Position exit = map.getExit();
+            boolean exitUnlocked = game.isExitUnlocked();
+            if (exit != null) {
+                drawExitMarker(g, exit, exitUnlocked, ox, oy, cell);
+            }
+            drawHud(g, game, player, w, exit != null, exitUnlocked);
         }
     }
 
@@ -301,9 +306,33 @@ final class GameView {
         }
     }
 
+    private void drawExitMarker(GraphicsContext g, Position exit, boolean unlocked,
+                                double ox, double oy, double cell) {
+        double x = Math.round(ox + exit.getCol() * cell);
+        double y = Math.round(oy + exit.getRow() * cell);
+        double size = Math.min(8, cell / 5);
+        double center = x + cell / 2;
+        double badgeY = Math.max(HUD_H + 1, y - size - 8);
+        double badgeWidth = size * 4 + 8;
+        Color ink = unlocked ? Color.web("#a7f070") : Color.web("#ffd083");
+
+        g.save();
+        g.setStroke(ink);
+        g.setLineWidth(2);
+        g.strokeRect(x + 1, y + 1, cell - 2, cell - 2);
+        g.setFill(Color.web("#121522"));
+        g.fillRect(center - badgeWidth / 2, badgeY, badgeWidth, size + 5);
+        g.setFill(ink);
+        g.setFont(font.apply(size));
+        g.setTextAlign(javafx.scene.text.TextAlignment.CENTER);
+        g.fillText("EXIT", center, badgeY + size + 2);
+        g.restore();
+    }
+
     /* ---------------- HUD ---------------- */
 
-    private void drawHud(GraphicsContext g, Game game, Player p, double w) {
+    private void drawHud(GraphicsContext g, Game game, Player p, double w,
+                         boolean hasExit, boolean exitUnlocked) {
         g.setFill(Color.web("#1a1c2c"));
         g.fillRect(0, 0, w, HUD_H);
         g.setFill(Color.web("#333c57"));
@@ -326,11 +355,29 @@ final class GameView {
         g.setFont(font.apply(14.0));
         g.setFill(Color.web("#f4f4f4"));
         String right = String.format("%06d", game.getScore());
-        g.fillText(right, w - 16 - right.length() * 14, 30);
+        g.fillText(right, w - 16 - right.length() * 14, 23);
+        if (hasExit) {
+            g.setFont(font.apply(8.0));
+            g.setFill(exitUnlocked ? Color.web("#a7f070") : Color.web("#ffd083"));
+            g.setTextAlign(javafx.scene.text.TextAlignment.RIGHT);
+            g.fillText(exitUnlocked ? "EXIT OPEN" : "EXIT LOCKED", w - 16, 38);
+            g.setTextAlign(javafx.scene.text.TextAlignment.LEFT);
+        }
+        g.setFont(font.apply(14.0));
         int time = (int) Math.max(0, Math.ceil(game.getTimer()));
         String clock = String.format("%d:%02d", time / 60, time % 60);
         g.setFill(time <= 30 ? Color.web("#ef7d57") : Color.web("#94b0c2"));
         g.fillText(clock, w / 2 - clock.length() * 7, 30);
+
+        if (p != null && p.isRemoteUnlocked()) {
+            String remoteHint = game.hasActiveRemoteBomb() ? "E DETONATE"
+                    : p.getSelectedBombType() == nabla.type.BombType.REMOTE ? "SPACE PLANT" : "Q REMOTE";
+            g.setFont(font.apply(8.0));
+            g.setFill(Color.web("#ffcd75"));
+            g.setTextAlign(javafx.scene.text.TextAlignment.CENTER);
+            g.fillText(remoteHint, w / 2, 42);
+            g.setTextAlign(javafx.scene.text.TextAlignment.LEFT);
+        }
 
         /* F05: health dan fase boss */
         BossEnemy boss = game.getBoss();
