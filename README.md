@@ -1,95 +1,77 @@
-# Nangor Blast (BOOM!)
+# Nangor Blast
 
-## TODO
-1. Implementasi CLI (pakai Lanterna) kemudian GUI menggunakan JavaFX (program utama) dan menggunakan Swing.
-2. Pembagian tugas kelompok: (NIM 18225122 upload ke git cuman untuk eksplorasi)
-3. Implementasi real (2 minggu nanti setelah M1) karena kebanyakan masih abstrak
-4. Menyelesaikan UML Diagram
-5. Agregasi Player <-> Controller jadi setiap Player punya controller masing-masing dan controller harus bisa dimodifikasi inputnya
-6. Implementasi move masih salah karena seharusnya berbasiskan deltaTime (ada animasi gerak kalau di GUI)
+Tugas Besar IF2010 Pemrograman Berorientasi Objek, K02 Kelompok D.
 
-## Anggota Kelompok
-18225122 Muhammad Faran Aiki
-18225066 Karen Evangeline Wahyudi
+Nangor Blast adalah permainan bergaya Bomberman yang ditulis dalam Java. Pemain mengendalikan Deeper di peta **White Glacier**, menghancurkan blok, mengalahkan musuh dan boss **Mantis**, lalu keluar lewat pintu exit.
 
-## Packaging
+Program ditampilkan dengan GUI (JavaFX).
 
-Untuk *package*, digunakan `nabla` yang merupakan singkatan dari Nangor Blast (nabla lebih keren dan singkat).
+## Anggota
 
-## Design Pattern
+| Nama | NIM |
+| Faran | 18225122 |
+| Karen | 18225066 |
+| Bima Aditama Wibowo Putro | 18225040 |
 
-Kode sumber ini sebisa mungkin sangat modular sehingga penambahan fitur, misal integrasi ke Android,
-Player bisa punya inventory lain, dan sebagainya, sangat mudah dilakukan.
+## Fitur
 
-## Anotasi dan Komentar pada Kode Sumber
+- Peta White Glacier dibaca dari `config/map.conf`.
+- Blok hancur dan blok es, serta power-up.
+- Beberapa jenis bom: normal, remote, dan lainnya; ganti jenis dengan `Q`.
+- Musuh biasa dengan perilaku patrol/chase, ditambah boss Mantis.
+- Skor: musuh, boss, dan bonus menang (sisa nyawa + sisa waktu).
+- **Bonus:** GUI (B01), Bomb Kick (B02), Map Maker (B03), pilihan outfit karakter.
 
-Setiap kode pada kode sumber ini harus mematuhi komentar Javadocs sehingga formatnya seragam
-dan untuk mempermudah komunikasi antaranggota (apalagi bagi yang belum sama sekali menyentuh).
+## Kontrol
 
-Lebih baik anotasi sedini mungkin karena kalau sudah kelar, bisa jadi malas buat menulis komen
-dan malah bisa kelupaan sedang menulis apa.
+| Tombol | Aksi |
+| --- | --- |
+| `W A S D` / panah | Bergerak |
+| `Space` | Taruh bom |
+| `Q` | Ganti jenis bom |
+| `E` | Ledakkan bom remote |
+| `Esc` | Pause / kembali |
+| Jalan menabrak bom | Tendang bom (petak di belakang bom harus kosong) |
 
-## Hierarki
-- `asset/` - kumpulan gambar dan audio yang dipakai untuk proyek ini dengan generator/ sebagai kode yang menghasilkan aset tersebut
-- `config/` - konfigurasi
-- `doc/` - dokumentasi dan milestone
-- `src/nabla/` - kode sumber (root package `nabla`)
-  - `Main.java` - entry point (`nabla.Main`)
-  - `exception/` - exception kustom
-- `game/` - game loop & concurrency (GameLoop, MapLoader)
-- `ui/` - tampilan/GUI (ConsoleRenderer, JavaFX nanti)
-- `input/` - input player (WASD, arrows, dsb.)
-- `model/`
-  - `entity/` - entitas dasar (Entity, Player, IEntity)
-  - `world/` - peta (Map)
-  - `game/` - state manager (Game)
-  - `block/`, `bomb/`, `component/`, `enemy/`, `powerup/`, `strategy/` - subsystem model
-- `singleton/` - konfigurasi global (Config)
-- `type/` - enum/tipe (GameState, BombType, PowerUpType, BlockType, TileType, EnemyBehavior)
-- `util/` - kelas pembantu (`Position`, `Direction`, `Size`)
-- `test/in/`, `test/out/` - kasus uji (input/output)
-- `Makefile` - build/run/test (di root)
+## Menjalankan versi portable (Windows, tanpa install)
 
-## Build & Run
-```bash
-make        # compile src/**/*.java -> bin/
-make run    # jalankan nabla.Main (java -cp bin nabla.Main)
-make test   # bandingkan test/in/*.txt dengan test/out/*.txt
-make clean  # hapus bin/
+1. Unduh `Nangor-Blast-Windows-Portable-Boss.zip` dari halaman **Releases**.
+2. Ekstrak zip-nya.
+3. Jalankan `PLAY-NANGOR-BLAST.bat`.
+
+Java dan JavaFX sudah ikut di dalam zip.
+
+## Kompilasi dan menjalankan dari source
+
+### Kebutuhan
+
+- JDK 21 atau lebih baru (diuji dengan JDK 25)
+- JavaFX SDK yang versinya sesuai dengan JDK: unduh dari https://openjfx.io lalu ekstrak
+
+Jalankan semua perintah dari folder root repo, karena aset dibaca dari `asset/` dan `config/`.
+
+### Windows (PowerShell)
+
+```powershell
+$FX = "C:\path\ke\javafx-sdk\lib"
+javac --module-path $FX --add-modules javafx.controls,javafx.media -d bin (Get-ChildItem -Path src -Recurse -Filter *.java).FullName
+java --module-path $FX --add-modules javafx.controls,javafx.media -cp bin nabla.Main javafx
 ```
-## JavaFX (Arch Linux)
-Install OpenJFX and use Java 21/27:
+
+### Linux / macOS
+
 ```bash
-sudo pacman -S java-openjfx
-# or: yay -S javafx
+FX=/path/ke/javafx-sdk/lib
+javac --module-path "$FX" --add-modules javafx.controls,javafx.media -d bin $(find src -name "*.java")
+java --module-path "$FX" --add-modules javafx.controls,javafx.media -cp bin nabla.Main javafx
 ```
-Then run:
-```bash
-make run-javafx
+
+Kalau hasil compile lama masih ada, hapus folder `bin` dulu sebelum compile ulang.
+
+## Struktur folder
+
 ```
-If you see "no suitable pipeline found", ensure `java-openjfx` native libs are installed and `JAVA_HOME` points to a matching JDK.
-
-## GUI (JavaFX) - setup
-Karena kode sumber ini sangat modular, kita bisa mengganti menjadi CLI (konsol), JavaFX, Swing, atau bahkan library gui lainnya. Jika ingin memakai JavaFX (Untuk JDK 17 ke atas, JavaFX dipisah dari JDK), gunakan (untuk Arch Linux, untuk Windows nanti)
-
-1. **Install (Arch Linux)**
-   ```bash
-   # Tidak ada di repo Arch yang community, jadi pakai yay
-   yay -S java-openjfx
-   ```
-2. **Cari path library JavaFX**
-   ```bash
-   find /usr -name "javafx.controls.jar" 2>/dev/null
-   # Contohnya: /usr/lib/jvm/java-17-openjdk/lib atau /usr/share/openjfx/lib
-   ```
-3. **Compile dan run dengan module path**
-   ```bash
-   JAVAFX_LIB=/path/ke/lib-javafx   # sesuaikan hasil langkah 2
-   javac --module-path "$JAVAFX_LIB" --add-modules javafx.controls,javafx.fxml -d bin $(find src -name "*.java")
-   java  --module-path "$JAVAFX_LIB" --add-modules javafx.controls,javafx.fxml -cp bin nabla.Main
-   ```
-   (Sesuaikan `--add-modules` jika butuh modul lain, misalnya `javafx.graphics`).
-
-## Lainnya
-Pada docs/, ada file UMLDiagramNabla.xml. Pembuatan file ini menggunakan draw.io/app.diagrams.net
-pada tautan https://app.diagrams.net/#G1OGAyFIHJO_IdKPHEpDYEuTy92mYUV97n#%7B%22pageId%22%3A%222PS958qAnQS8cTZ2HRzd%22%7D
+src/nabla/    source code (game, model, controller, ui)
+asset/        gambar dan suara
+config/       konfigurasi peta (map.conf)
+```
