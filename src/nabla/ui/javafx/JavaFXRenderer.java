@@ -199,49 +199,98 @@ public class JavaFXRenderer implements IRenderer {
     private Node buildHowToPlay() {
         Label title = heading("How to Play");
 
-        GridPane rows = new GridPane();
-        rows.setHgap(18);
-        rows.setVgap(10);
-        rows.setPadding(new Insets(20, 28, 20, 28));
-        rows.setStyle("-fx-background-color: rgba(15,15,27,0.96);"
-                + "-fx-border-color: " + C_FG + "; -fx-border-width: 4;");
-        rows.setMaxWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
-        String[][] items = {
-                {"deeper/walk_down", "WASD", "move"},
-                {"bomb/normal_bomb", "SPACE", "drop bomb"},
-                {"bomb/pumped_bomb", "Q", "switch bomb"},
-                {"bomb/remote_bomb", "E", "blow remote bombs"},
-                {"tile/tile_destructible.png", "", "crates break"},
-                {"tile/tile_reinforced.png", "", "steel needs pumped bomb"},
-                {"enemy/normal/enemy_patrol", "", "touch = lose a heart"},
-                {"powerup/powerup_fire_up", "", "grab items from crates"},
-                {"tile/tile_exit.png", "", "clear enemies, walk in"},
-        };
-        for (int i = 0; i < items.length; i++) {
-            String src = items[i][0];
-            Image img = src.endsWith(".png") ? SpriteBank.image(src) : SpriteBank.frame(src, 0);
-            ImageView iv = new ImageView(img);
-            iv.setFitWidth(32);
-            iv.setFitHeight(32);
-            iv.setSmooth(false);
-            Label key = new Label(items[i][1]);
-            key.setFont(pixel(10));
-            key.setTextFill(Color.web(C_ACCENT));
-            key.setMinWidth(70);
-            Label desc = new Label(items[i][2]);
-            desc.setFont(pixel(10));
-            desc.setTextFill(Color.web(C_FG));
-            rows.addRow(i, iv, key, desc);
-        }
+        GridPane keys = new GridPane();
+        keys.setHgap(6);
+        keys.setVgap(5);
+        keys.add(guideKey("W", 36, true), 1, 0);
+        keys.addRow(1, guideKey("A", 36, false), guideKey("S", 36, false), guideKey("D", 36, false));
+
+        HBox primary = guideRow(
+                guideCard("MOVE", 280, 136, keys, guideSprite("deeper/walk_up", 54)),
+                guideCard("DROP BOMB", 280, 136, guideKey("SPACE", 130, false),
+                        guideSprite("bomb/normal_bomb", 38)));
+
+        HBox actions = guideRow(
+                guideCard("SWITCH BOMB", 183, 92, guideKey("Q", 36, false),
+                        guideSprite("bomb/normal_bomb", 24), guideArrow(),
+                        guideSprite("bomb/pumped_bomb", 24)),
+                guideCard("DETONATE", 183, 92, guideKey("E", 36, true),
+                        guideSprite("bomb/remote_bomb", 24), guideArrow(),
+                        guideSprite("effect/explosion_center", 28)),
+                guideCard("PAUSE", 183, 92, guideKey("ESC", 76, false)));
+
+        HBox rules = guideRow(
+                guideRule("LOOT", "tile/tile_destructible.png", "powerup/powerup_fire_up"),
+                guideRule("STEEL", "bomb/pumped_bomb", "tile/tile_reinforced.png"),
+                guideRule("-1 LIFE", "enemy/normal/enemy_patrol", "powerup/powerup_heart"),
+                guideRule("BOSS", "bomb/remote_bomb", "enemy/boss/boss_mantis/idle"),
+                guideRule("EXIT", "deeper/walk_down", "tile/tile_exit.png"));
+
+        Label tip = new Label("REMOTE DETONATOR BY SPAWN  /  HIT MANTIS WHEN VULNERABLE");
+        tip.setFont(pixel(8));
+        tip.setTextFill(Color.web(C_FG));
+        tip.setPadding(new Insets(8));
+        tip.setStyle("-fx-background-color: rgba(15,15,27,0.87);");
 
         Button back = menuButton("Back", "btnHowToBack");
         back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
-
-        VBox box = new VBox(20, title, rows, back);
-        box.setAlignment(Pos.CENTER);
+        VBox box = new VBox(11, title, primary, actions, rules, tip, back);
+        box.setPadding(new Insets(28, 12, 0, 12));
+        box.setAlignment(Pos.TOP_CENTER);
         SceneBackdrop.apply(box, "green_garden");
         box.setVisible(false);
         return box;
+    }
+
+    private static HBox guideRow(Node... items) {
+        HBox row = new HBox(10, items);
+        row.setAlignment(Pos.CENTER);
+        return row;
+    }
+
+    private static VBox guideCard(String caption, double width, double height, Node... items) {
+        Label label = new Label(caption);
+        label.setFont(pixel(9));
+        label.setTextFill(Color.web(C_ACCENT));
+        VBox card = new VBox(8, guideRow(items), label);
+        card.setAlignment(Pos.CENTER);
+        card.setPrefSize(width, height);
+        card.setStyle("-fx-background-color: rgba(15,15,27,0.88);"
+                + "-fx-border-color: #f4f4f4; -fx-border-width: 2;");
+        return card;
+    }
+
+    private static VBox guideRule(String caption, String before, String after) {
+        return guideCard(caption, 106, 66, guideSprite(before, 26),
+                guideArrow(), guideSprite(after, 26));
+    }
+
+    private static Label guideArrow() {
+        Label arrow = new Label(">");
+        arrow.setFont(pixel(9));
+        arrow.setTextFill(Color.web(C_FG));
+        return arrow;
+    }
+
+    private static Label guideKey(String key, double width, boolean highlighted) {
+        Label label = new Label(key);
+        label.setAlignment(Pos.CENTER);
+        label.setPrefSize(width, 32);
+        label.setFont(pixel(10));
+        label.setTextFill(Color.web(C_BG));
+        label.setStyle("-fx-background-color: " + (highlighted ? C_ACCENT : C_FG) + ";"
+                + "-fx-border-color: transparent transparent #78839b transparent;"
+                + "-fx-border-width: 0 0 4 0;");
+        return label;
+    }
+
+    private static ImageView guideSprite(String file, double size) {
+        Image image = file.endsWith(".png") ? SpriteBank.image(file) : SpriteBank.frame(file, 0);
+        ImageView icon = new ImageView(image);
+        icon.setFitWidth(size);
+        icon.setFitHeight(size);
+        icon.setSmooth(false);
+        return icon;
     }
 
     private Node buildPause() {

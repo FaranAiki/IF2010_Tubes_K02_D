@@ -159,6 +159,11 @@ public abstract class BossEnemy extends Enemy {
                 && (ATTACK_COOLDOWN - stateTimer) < VULNERABLE_WINDOW;
     }
 
+    /** Time remaining to land a hit after an attack that exposes the boss. */
+    public double getVulnerableTimeRemaining() {
+        return isVulnerable() ? stateTimer - (ATTACK_COOLDOWN - VULNERABLE_WINDOW) : 0;
+    }
+
     @Override
     public boolean canBeDamaged() {
         return isVulnerable();

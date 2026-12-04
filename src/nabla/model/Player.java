@@ -70,8 +70,6 @@ public class Player extends Entity implements ICanUseBomb {
     public boolean move(Direction dir, CollisionChecker checker) {
         if (dir == null || checker == null || !isActive()) return false;
 
-        this.direction = dir;
-
         /* sedang bergerak antar tile */
         if (moveCooldown > 0 && targetPosition != null) {
             Direction currentMoveDir = getMoveDirection();
@@ -82,6 +80,7 @@ public class Player extends Entity implements ICanUseBomb {
                 }
                 if (dir == currentMoveDir.opposite()) {
                     /* balik arah: animasi mundur ke tile asal */
+                    this.direction = dir;
                     targetPosition = new Position(position.getRow(), position.getCol());
                     moveCooldown = getStepTime();
                     queuedDirection = null;
@@ -107,9 +106,7 @@ public class Player extends Entity implements ICanUseBomb {
         /* kalau ada belokan yang dibuffer, coba belok dulu dari tile yang baru dicommit */
         Direction desired = queuedDirection != null ? queuedDirection : dir;
         queuedDirection = null;
-        if (desired != dir) {
-            this.direction = desired;
-        }
+        this.direction = desired;
         if (checker.canMove(position, desired, this)) {
             targetPosition = desired.deltaPosition().add(position);
             moveCooldown = getStepTime();
@@ -327,6 +324,7 @@ public class Player extends Entity implements ICanUseBomb {
     public void startIceSlide(Direction dir) {
         this.isSlidingOnIce = true;
         this.slideDirection = dir;
+        this.queuedDirection = null;
     }
     public void stopIceSlide() {
         this.isSlidingOnIce = false;

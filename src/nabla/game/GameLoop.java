@@ -99,29 +99,27 @@ public class GameLoop implements Runnable {
         CollisionChecker checker = game.getCollisionChecker();
         Player player = game.getPlayer();
         if (player != null) {
+            Position beforeMove = player.getPosition();
             player.update(dt);
-            /* lanjutkan belokan buffered setelah commit agar belok tetap mulus */
-            player.continueQueuedMove(checker);
-            /* bomb yang ditunda saat in-between, taruh setelah commit */
-            if (player.isBombQueued() && player.getTargetPosition() == null && player.getQueuedDirection() == null) {
-                game.consumeQueuedBomb();
-                player.continueQueuedMove(checker);
+            if (checker != null && !beforeMove.isSameTile(player.getPosition())
+                    && checker.getTileAt(player.getPosition()) == TileType.ICE
+                    && !player.isSlidingOnIce()) {
+                player.startIceSlide(player.getDirection());
             }
-            /* F07.2: auto-slide di ICE */
-            if (player.isSlidingOnIce()) {
-                Direction slideDir = player.getSlideDirection();
-                if (slideDir != null && checker != null) {
-                    /* saat sliding, gunakan targetPosition kalau ada, atau position */
-                    Position current = player.getTargetPosition() != null ? player.getTargetPosition() : player.getPosition();
-                    Position next = slideDir.deltaPosition().add(current);
-                    TileType nextTile = checker.getTileAt(next);
-                    boolean canSlide = checker.canMove(current, slideDir, player);
-                    if (canSlide && nextTile == TileType.ICE) {
-                        player.move(slideDir, checker);
-                    } else {
-                        /* nampak obstacle atau tile bukan ICE -> berhenti slide */
-                        player.stopIceSlide();
-                    }
+
+            /* Place on the committed tile before starting a buffered turn. */
+            if (player.getTargetPosition() == null) {
+                game.consumeQueuedBomb();
+            }
+            if (!player.isSlidingOnIce()) {
+                player.continueQueuedMove(checker);
+            } else if (checker != null && player.getTargetPosition() == null) {
+                Direction slide = player.getSlideDirection();
+                Position current = player.getPosition();
+                if (checker.getTileAt(current) == TileType.ICE && checker.canMove(current, slide, player)) {
+                    player.move(slide, checker);
+                } else {
+                    player.stopIceSlide();
                 }
             }
         }
@@ -247,7 +245,7 @@ public class GameLoop implements Runnable {
                 enemy.applyExplosion(damage, affected);
                 emit(SoundEvent.ENEMY_HIT);
                 if (!enemy.isActive()) {
-                    game.addScore(enemy.getScoreValue());
+                    game.getScoreManager().onNormalEnemyDefeated();
                 }
             }
         }
@@ -262,7 +260,7 @@ public class GameLoop implements Runnable {
                 emit(SoundEvent.ENEMY_HIT);
                 if (!boss.isActive()) {
                     /* F08: skor boss saat dikalahkan */
-                    game.addScore(boss.getScoreValue());
+                    game.getScoreManager().onBossDefeated();
                 }
             }
         }
@@ -389,7 +387,11 @@ public class GameLoop implements Runnable {
                 && (game.getBoss() == null || !game.getBoss().isActive());
         Position exit = game.getCurrentMap().getExit();
         if (allEnemiesDead && exit != null && player.getPosition().isSameTile(exit)) {
-            if (game.getGameState() != GameState.WIN) emit(SoundEvent.WIN);
+            if (game.getGameState() != GameState.WIN) {
+                /* F08: bonus menang hanya saat transisi ke WIN */
+                game.getScoreManager().applyWinBonus(player.getLives(), game.getTimer());
+                emit(SoundEvent.WIN);
+            }
             game.setGameState(GameState.WIN);
         }
     }

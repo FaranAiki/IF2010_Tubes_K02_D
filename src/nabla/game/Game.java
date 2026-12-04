@@ -12,6 +12,7 @@ import nabla.model.enemy.EnemyContext;
 import nabla.model.enemy.EnemyFactory;
 import nabla.model.enemy.NormalEnemy;
 import nabla.model.powerup.PowerUp;
+import nabla.model.score.ScoreManager;
 import nabla.model.world.Map;
 import nabla.singleton.Config;
 import nabla.type.TileType;
@@ -49,7 +50,8 @@ public class Game {
     private final List<Explosion> explosions = new ArrayList<>();
     private final List<PowerUp> powerUps = new ArrayList<>();
 
-    private int score = 0;
+    /* aturan skor F08 (enemy, boss, bonus menang) diurus ScoreManager */
+    private final ScoreManager scoreManager = new ScoreManager();
     private double timer;
     private GameState gameState = GameState.MENU;
     private CollisionChecker collisionChecker;
@@ -79,7 +81,9 @@ public class Game {
         this.bombs.clear();
         this.explosions.clear();
         this.powerUps.clear();
-        this.score = 0;
+        /* Power-Up yang sudah tergeletak di layout map sejak awal */
+        this.powerUps.addAll(map.createInitialPowerUps());
+        this.scoreManager.reset();
         this.timer = Config.DEFAULT_TIMER_SECONDS;
         this.collisionChecker = new CollisionChecker(map, this::getAllCollidables);
         spawnEnemies(map);
@@ -115,9 +119,13 @@ public class Game {
         return all;
     }
 
+    /**
+     * Mulai ulang permainan dengan salinan baru map, jadi block yang sudah hancur
+     * kembali dan isi Power-Up block diundi ulang.
+     */
     public void restart() {
         if (currentMap != null) {
-            initialize(currentMap);
+            initialize(currentMap.freshCopy());
         }
     }
 
@@ -133,9 +141,10 @@ public class Game {
     public List<Bomb> getBombs() { return bombs; }
     public List<Explosion> getExplosions() { return explosions; }
     public List<PowerUp> getPowerUps() { return powerUps; }
-    public int getScore() { return score; }
-    public void setScore(int s) { this.score = s; }
-    public void addScore(int s) { this.score += s; }
+    /** @return skor saat ini dari {@link ScoreManager}, aman dibaca dari thread renderer */
+    public int getScore() { return scoreManager.getScore(); }
+    /** @return pengelola skor F08 milik permainan ini */
+    public ScoreManager getScoreManager() { return scoreManager; }
     public double getTimer() { return timer; }
     public void setTimer(double t) { this.timer = t; }
     /* synchronized karena dibaca/diubah dari thread controller dan game loop */
@@ -268,7 +277,7 @@ public class Game {
     /* dipanggil GameLoop saat ada queued bomb dan player sudah commit */
     public synchronized boolean consumeQueuedBomb() {
         if (!isPlaying() || player == null || !player.isBombQueued()) return false;
-        if (player.getTargetPosition() != null || player.getQueuedDirection() != null) return false;
+        if (player.getTargetPosition() != null) return false;
         player.clearQueuedBomb();
         return placeBombAtPlayer();
     }

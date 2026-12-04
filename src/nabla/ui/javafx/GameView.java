@@ -337,7 +337,18 @@ final class GameView {
                     + " F" + boss.getCurrentPhase();
             g.setFont(font.apply(12.0));
             g.setFill(boss.isVulnerable() ? Color.web("#a7f070") : Color.web("#b13e53"));
-            g.fillText(bossInfo, w / 2 + 70, 30);
+            g.fillText(bossInfo, w / 2 + 70, 22);
+            String status;
+            if (boss.isVulnerable()) {
+                status = String.format(java.util.Locale.ROOT, "VULNERABLE %.1fs",
+                        Math.ceil(boss.getVulnerableTimeRemaining() * 10) / 10.0);
+            } else {
+                String attack = boss.getCurrentAttackName();
+                status = attack != null ? attack.toUpperCase(java.util.Locale.ROOT) : "ARMORED";
+            }
+            g.setFont(font.apply(8.0));
+            g.setFill(Color.web("#f4f4f4"));
+            g.fillText(status, w / 2 + 70, 37);
         }
     }
 
