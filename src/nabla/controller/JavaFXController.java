@@ -41,7 +41,7 @@ public class JavaFXController extends AbstractController {
                 switch (state) {
                     case PLAYING -> setGameState(GameState.PAUSED);
                     case PAUSED -> setGameState(GameState.PLAYING);
-                    case HOW_TO_PLAY, MAP_MAKER -> setGameState(GameState.MENU);
+                    case HOW_TO_PLAY, MAP_MAKER, OUTFIT -> setGameState(GameState.MENU);
                     default -> { }
                 }
                 consumedPress.add(k);

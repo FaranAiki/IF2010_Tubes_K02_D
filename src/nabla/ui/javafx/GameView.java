@@ -60,9 +60,11 @@ final class GameView {
     private double lastPlayerStepEnd = -1;
 
     private final Function<Double, Font> font;
+    private final PlayerOutfit outfit;
 
-    GameView(Function<Double, Font> font) {
+    GameView(Function<Double, Font> font, PlayerOutfit outfit) {
         this.font = font;
+        this.outfit = outfit;
     }
 
     void draw(GraphicsContext g, Game game, double w, double h, double t) {
@@ -167,30 +169,31 @@ final class GameView {
         int frame;
         GameState state = game.getGameState();
         if (state == GameState.WIN) {
-            folder = "deeper/win";
+            folder = "win";
             frame = (int) (t * IDLE_FPS * 1.5);
         } else if (t < placeUntil) {
-            folder = "deeper/place_bomb";
+            folder = "place_bomb";
             frame = (int) ((1 - (placeUntil - t) / PLACE_TIME) * 4);
         } else if (p.isKicking()) {
-            folder = "deeper/kick_" + dir;
+            folder = "kick_" + dir;
             double kickProgress = 1.0 - p.getKickTime() / (1.0 / Config.BOMB_KICK_SPEED * 2.0);
             frame = (int) (kickProgress * 4);
         } else if (t - lastPlayerStepEnd < 0.06) {
             /* jeda kecil antar langkah supaya animasi jalan tidak reset tiap tile */
-            folder = "deeper/walk_" + dir;
+            folder = "walk_" + dir;
             frame = (int) (t * WALK_FPS);
         } else {
-            folder = "deeper/idle_" + dir;
+            folder = "idle_" + dir;
             frame = (int) (t * IDLE_FPS);
         }
 
         if (p.isInvulnerable()) {
             if (((int) (t * 12)) % 2 == 0) return; /* kedip ala NES */
-            folder = "deeper/hurt";
+            folder = "hurt";
             frame = (int) (t * 8);
         }
-        put(g, SpriteBank.frame(folder, frame), ox, oy, cell, v[0], v[1]);
+        outfit.draw(g, folder, frame, Math.round(ox + v[1] * cell),
+                Math.round(oy + v[0] * cell), cell);
     }
 
     private static String dirName(Direction d) {

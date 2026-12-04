@@ -9,6 +9,8 @@ import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -20,6 +22,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.scene.text.TextAlignment;
 import javafx.stage.Stage;
 import nabla.game.Game;
 import nabla.game.MapLoader;
@@ -66,12 +69,15 @@ public class JavaFXRenderer implements IRenderer {
     private Node menuPane;
     private Node howToPane;
     private Node mapMakerPane;
+    private Node outfitPane;
     private Node pausePane;
     private VBox gameOverPane;
     private Label gameOverTitle;
     private GameState lastState;
     private Canvas menuStrip;
-    private final GameView gameView = new GameView(JavaFXRenderer::pixel);
+    private Canvas outfitPreview;
+    private final PlayerOutfit outfit = new PlayerOutfit();
+    private final GameView gameView = new GameView(JavaFXRenderer::pixel, outfit);
     private MapEditorView mapEditor;
 
     public JavaFXRenderer(Game game) {
@@ -90,10 +96,11 @@ public class JavaFXRenderer implements IRenderer {
             menuPane = buildMenu();
             howToPane = buildHowToPlay();
             mapMakerPane = mapEditor.getPane();
+            outfitPane = buildOutfit();
             pausePane = buildPause();
             gameOverPane = buildGameOver();
 
-            StackPane root = new StackPane(canvas, menuPane, howToPane, mapMakerPane, pausePane, gameOverPane);
+            StackPane root = new StackPane(canvas, menuPane, howToPane, mapMakerPane, outfitPane, pausePane, gameOverPane);
             root.setStyle(BG);
             Scene scene = new Scene(root, WIDTH, HEIGHT);
             JavaFXSceneHolder.setScene(scene);
@@ -125,6 +132,8 @@ public class JavaFXRenderer implements IRenderer {
         }
         if (state == GameState.MENU) {
             drawMenuStrip(t);
+        } else if (state == GameState.OUTFIT) {
+            drawOutfitPreview(t);
         }
         if (state == GameState.PLAYING || state == GameState.PAUSED
                 || state == GameState.WIN || state == GameState.LOSE) {
@@ -142,13 +151,14 @@ public class JavaFXRenderer implements IRenderer {
         double loop = w + s * 3;
         double x = (t * 110) % loop - s * 2;
         g.drawImage(SpriteBank.frame("enemy/normal/enemy_chase_aggro", (int) (t * 6)), x, 0, s, s);
-        g.drawImage(SpriteBank.frame("deeper/walk_right", (int) (t * 10)), x + s * 1.4, 0, s, s);
+        outfit.draw(g, "walk_right", (int) (t * 10), x + s * 1.4, 0, s);
     }
 
     private void showScreen(GameState state) {
         menuPane.setVisible(state == GameState.MENU);
         howToPane.setVisible(state == GameState.HOW_TO_PLAY);
         mapMakerPane.setVisible(state == GameState.MAP_MAKER);
+        outfitPane.setVisible(state == GameState.OUTFIT);
         pausePane.setVisible(state == GameState.PAUSED);
         boolean over = state == GameState.WIN || state == GameState.LOSE;
         gameOverPane.setVisible(over);
@@ -172,6 +182,8 @@ public class JavaFXRenderer implements IRenderer {
         play.setOnAction(e -> { playSelectSound(); startDefaultGame(); });
         Button how = menuButton("How to Play", "btnHowToPlay");
         how.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.HOW_TO_PLAY); });
+        Button chooseOutfit = menuButton("Outfit", "btnOutfit");
+        chooseOutfit.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.OUTFIT); });
         Button maker = menuButton("Map Maker", "btnMapMaker");
         maker.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MAP_MAKER); });
         Button exit = menuButton("Exit", "btnExit");
@@ -182,7 +194,7 @@ public class JavaFXRenderer implements IRenderer {
         credit.setTextFill(Color.web("#d8e3ef"));
         credit.setStyle(HARD_SHADOW);
 
-        VBox box = new VBox(14, title, menuStrip, spacer(12), play, how, maker, exit, spacer(24), credit);
+        VBox box = new VBox(14, title, menuStrip, spacer(12), play, how, chooseOutfit, maker, exit, spacer(24), credit);
         box.setAlignment(Pos.CENTER);
         SceneBackdrop.apply(box, "main_menu");
         return box;
@@ -235,8 +247,9 @@ public class JavaFXRenderer implements IRenderer {
         Button back = menuButton("Back", "btnHowToBack");
         back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
         VBox box = new VBox(11, title, primary, actions, rules, tip, back);
-        box.setPadding(new Insets(28, 12, 0, 12));
-        box.setAlignment(Pos.TOP_CENTER);
+        box.setPadding(new Insets(12));
+        box.setAlignment(Pos.CENTER);
+        VBox.setMargin(title, new Insets(0, 0, 19, 0));
         SceneBackdrop.apply(box, "green_garden");
         box.setVisible(false);
         return box;
@@ -291,6 +304,64 @@ public class JavaFXRenderer implements IRenderer {
         icon.setFitHeight(size);
         icon.setSmooth(false);
         return icon;
+    }
+
+    private Node buildOutfit() {
+        Label title = heading("Outfit");
+        outfitPreview = new Canvas(360, 184);
+        outfitPreview.setId("outfitPreview");
+
+        CheckBox goggles = new CheckBox("GOGGLES");
+        goggles.setId("outfit-goggles");
+        goggles.setFont(pixel(8));
+        goggles.setTextFill(Color.web(C_FG));
+        goggles.selectedProperty().addListener((obs, previous, selected) -> outfit.setGoggles(selected));
+
+        ComboBox<PlayerOutfit.Character> character = new ComboBox<>();
+        character.setId("outfitCharacter");
+        character.getItems().setAll(PlayerOutfit.Character.values());
+        character.getSelectionModel().select(PlayerOutfit.Character.DIPPER);
+        Label characterLabel = whiteLabel("CHARACTER");
+        characterLabel.setLabelFor(character);
+
+        HBox gogglesRow = guideRow(goggles);
+        gogglesRow.setMinHeight(22);
+        character.valueProperty().addListener((obs, previous, selected) -> {
+            if (selected == null) return;
+            outfit.setCharacter(selected);
+            goggles.setVisible(selected.supportsGoggles());
+            goggles.setDisable(!selected.supportsGoggles());
+        });
+
+        VBox panel = new VBox(14, outfitPreview, guideRow(characterLabel, character), gogglesRow);
+        panel.setAlignment(Pos.CENTER);
+        panel.setPadding(new Insets(18));
+        panel.setMaxWidth(430);
+        panel.setStyle("-fx-background-color: rgba(15,15,27,0.93);"
+                + "-fx-border-color: #d8e3ef; -fx-border-width: 2;");
+
+        Button back = menuButton("Back", "btnOutfitBack");
+        back.setOnAction(e -> { playSelectSound(); game.setGameState(GameState.MENU); });
+        VBox box = new VBox(18, title, panel, back);
+        box.setAlignment(Pos.CENTER);
+        SceneBackdrop.apply(box, "main_menu");
+        return box;
+    }
+
+    private void drawOutfitPreview(double time) {
+        GraphicsContext g = outfitPreview.getGraphicsContext2D();
+        g.setImageSmoothing(false);
+        g.clearRect(0, 0, 360, 184);
+        g.setFill(Color.web("#26334a"));
+        g.fillRect(8, 6, 166, 170);
+        g.fillRect(186, 6, 166, 170);
+        outfit.draw(g, "idle_down", (int) (time * 4), 27, 16, 128);
+        outfit.draw(g, "walk_right", (int) (time * 8), 205, 16, 128);
+        g.setFill(Color.web(C_ACCENT));
+        g.setFont(pixel(8));
+        g.setTextAlign(TextAlignment.CENTER);
+        g.fillText("FRONT", 91, 162);
+        g.fillText("WALK", 269, 162);
     }
 
     private Node buildPause() {
