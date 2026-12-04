@@ -9,8 +9,9 @@ Program ditampilkan dengan GUI (JavaFX).
 ## Anggota
 
 | Nama | NIM |
-| Faran | 18225122 |
-| Karen | 18225066 |
+| --- | --- |
+| Muhammad Faran Aiki | 18225122 |
+| Karen Evangeline Wahyudi | 18225066 |
 | Bima Aditama Wibowo Putro | 18225040 |
 
 ## Fitur
